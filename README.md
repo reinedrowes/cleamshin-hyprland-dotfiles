@@ -7,9 +7,9 @@ macOS-style control center.
 
 See [FEATURES.md](FEATURES.md) for the full feature list.
 
-![Cleamshin desktop](screenshots/desktop.jpg)
-
 ![cleamshin](assets/wordmark.png)
+
+![Cleamshin desktop](screenshots/desktop.jpg)
 
 ## Requirements
 
