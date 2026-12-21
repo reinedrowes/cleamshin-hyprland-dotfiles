@@ -1,7 +1,5 @@
 # Cleamshin
 
-![Cleamshin](assets/banner.png)
-
 A Fluent-inspired **Hyprland** setup with a floating **island bar** built in
 Quickshell: clock, CPU speed, RAM, workspaces, power, a dashboard, devices,
 CPU & GPU, widgets (calendar / weather / clipboard), a file browser, and a
@@ -9,11 +7,9 @@ macOS-style control center.
 
 See [FEATURES.md](FEATURES.md) for the full feature list.
 
-```
-        ╭──────────────────────────────────────────────────────────╮
-        │  ▦  ●●●       14:32  CPU 3.20G  RAM 5.1G  ▤  ⏻         │
-        ╰──────────────────────────────────────────────────────────╯
-```
+![Cleamshin desktop](screenshots/desktop.jpg)
+
+![cleamshin](assets/wordmark.png)
 
 ## Requirements
 
