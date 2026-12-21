@@ -1,9 +1,12 @@
 # Cleamshin
 
-A Fluent-inspired **Hyprland** setup with a floating **island bar** built in
-Quickshell: clock, CPU speed, RAM, workspaces, power, a dashboard, devices,
-CPU & GPU, widgets (calendar / weather / clipboard), a file browser, and a
-macOS-style control center.
+My personal **Hyprland** dotfiles - a Fluent-inspired setup with a floating
+**island bar** built in Quickshell: clock, CPU speed, RAM, workspaces, power,
+a dashboard, devices, CPU & GPU, widgets (calendar / weather / clipboard), a
+file browser, and a macOS-style control center.
+
+By [@reinedrowes](https://github.com/reinedrowes) ·
+[github.com/reinedrowes/cleamshin-hyprland-dotfiles](https://github.com/reinedrowes/cleamshin-hyprland-dotfiles)
 
 See [FEATURES.md](FEATURES.md) for the full feature list.
 
