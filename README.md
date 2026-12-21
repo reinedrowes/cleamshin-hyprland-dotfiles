@@ -6,7 +6,8 @@ a dashboard, devices, CPU & GPU, widgets (calendar / weather / clipboard), a
 file browser, and a macOS-style control center.
 
 By [@reinedrowes](https://github.com/reinedrowes) ·
-[github.com/reinedrowes/cleamshin-hyprland-dotfiles](https://github.com/reinedrowes/cleamshin-hyprland-dotfiles)
+[github.com/reinedrowes/cleamshin-hyprland-dotfiles](https://github.com/reinedrowes/cleamshin-hyprland-dotfiles) ·
+[TikTok @reinedrowes](https://www.tiktok.com/@reinedrowes)
 
 See [FEATURES.md](FEATURES.md) for the full feature list.
 
