@@ -33,8 +33,13 @@ if [ -r /etc/os-release ]; then
     distro=$(sh -c '. /etc/os-release; printf "%s" "${PRETTY_NAME:-${NAME:-Linux}}"')
     distro_id=$(sh -c '. /etc/os-release; printf "%s" "${ID:-linux}"')
 fi
-# Generic across Arch-based (and other) distros.
 distro_logo=""
+for f in "$BASE"/assets/distro-logo.*; do
+    [ -f "$f" ] && distro_logo="$f" && break
+done
+
+# Generic across Arch-based (and other) distros.
+if [ -z "$distro_logo" ]; then
 for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
     for name in "$distro_id" archlinux arch linux tux; do
         for ext in svg png; do
@@ -45,6 +50,7 @@ for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
         done
     done
 done
+fi
 if [ -z "$distro_logo" ]; then
     distro_logo=$(find /usr/share/icons/hicolor -maxdepth 3 -type f \
         \( -iname "*distributor-logo*" -o -iname "*$distro_id*" \) 2>/dev/null | head -1)

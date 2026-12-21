@@ -6,6 +6,7 @@
 #   --no-reload       Do not reload Hyprland while installing
 #   --no-rust         Skip building the Rust tools
 #   --tty-autostart   Start Hyprland when logging in on tty1
+#   --device-image <path>  Folder or image for the Devices-tab picture
 #   -h, --help        Show this help
 set -euo pipefail
 
@@ -16,22 +17,29 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 NO_RELOAD=0
 NO_RUST=0
 TTY_AUTOSTART=0
+DEVICE_IMAGE=""
 WARNINGS=()
 
-for arg in "$@"; do
-    case "$arg" in
+while [ $# -gt 0 ]; do
+    case "$1" in
         --no-reload) NO_RELOAD=1 ;;
         --no-rust) NO_RUST=1 ;;
         --tty-autostart) TTY_AUTOSTART=1 ;;
+        --device-image)
+            DEVICE_IMAGE="${2:-}"
+            shift
+            ;;
+        --device-image=*) DEVICE_IMAGE="${1#*=}" ;;
         -h|--help)
-            sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
-            echo "unknown option: $arg (see --help)" >&2
+            echo "unknown option: $1 (see --help)" >&2
             exit 2
             ;;
     esac
+    shift
 done
 
 if [ -t 1 ]; then
@@ -115,6 +123,27 @@ case "$DISTRO_ID" in
         ;;
 esac
 
+# Pin the detected distro logo for the Devices tab.
+distro_logo=""
+for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
+    for n in "$DISTRO_ID" archlinux arch linux; do
+        for ext in svg png; do
+            if [ -f "$d/$n.$ext" ]; then
+                distro_logo="$d/$n.$ext"
+                break 3
+            fi
+        done
+    done
+done
+if [ -n "$distro_logo" ]; then
+    mkdir -p "$ROOT/assets"
+    rm -f "$ROOT"/assets/distro-logo.*
+    cp "$distro_logo" "$ROOT/assets/distro-logo.${distro_logo##*.}"
+    ok "Distro logo: $distro_logo"
+else
+    warn "No distro logo found for ${DISTRO_ID:-this distro}"
+fi
+
 for cmd in hyprland qs rofi kitty; do
     have "$cmd" || warn "$cmd is not installed - see the Requirements section in README.md"
 done
@@ -160,6 +189,58 @@ fi
 # Optional: start Hyprland from tty1
 if [ "$TTY_AUTOSTART" -eq 1 ]; then
     link "$CONFIG/cleamshin/fish/cleamshin-tty.fish" "$CONFIG/fish/conf.d/cleamshin-tty.fish"
+fi
+
+# ------------------------------------------------------------------
+step "Device picture"
+# ------------------------------------------------------------------
+device_dir="$ROOT/device"
+mkdir -p "$device_dir"
+
+source_path="$DEVICE_IMAGE"
+if [ -z "$source_path" ] && [ -t 0 ]; then
+    printf 'Folder or image with the device picture [%s]: ' "$device_dir"
+    read -r answer || answer=""
+    [ -n "$answer" ] && source_path="$answer"
+fi
+
+is_image() {
+    case "${1,,}" in
+        *.png|*.jpg|*.jpeg|*.webp) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ -n "$source_path" ]; then
+    if [ -d "$source_path" ]; then
+        found=$(find "$source_path" -maxdepth 1 -type f \
+            \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+            -print -quit 2>/dev/null || true)
+    elif [ -f "$source_path" ] && is_image "$source_path"; then
+        found="$source_path"
+    else
+        found=""
+    fi
+
+    if [ -n "$found" ]; then
+        for old in "$device_dir"/images.* "$device_dir"/device.*; do
+            [ -f "$old" ] && mv -f "$old" "$device_dir/previous-image.bak"
+        done
+        ext="${found##*.}"
+        cp "$found" "$device_dir/images.$ext"
+        ok "Device picture: $(basename "$found")"
+    else
+        warn "No picture found in $source_path"
+    fi
+else
+    existing=$(find "$device_dir" -maxdepth 1 -type f \
+        \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+        -print -quit 2>/dev/null || true)
+    if [ -n "$existing" ]; then
+        ok "Using existing device picture: $(basename "$existing")"
+    else
+        say "No device picture yet - add one later in Settings -> System"
+    fi
 fi
 
 # ------------------------------------------------------------------
