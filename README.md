@@ -13,8 +13,12 @@ See [FEATURES.md](FEATURES.md) for the full feature list.
 
 ## Requirements
 
-Works on any **Arch-based** distro (Arch, EndeavourOS, Manjaro, CachyOS, …)
+Works on **Arch Linux** and close Arch-based distros (EndeavourOS, CachyOS, …)
 with Hyprland 0.55+.
+
+> **Not supported:** Manjaro and Artix. Manjaro's delayed repos and tooling
+> diverge too much, and Artix has no systemd, which several scripts rely on
+> (`systemctl`, `systemd-inhibit`, `loginctl`, the polkit agent).
 
 ```bash
 # core
