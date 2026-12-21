@@ -2,26 +2,74 @@
 # Cleamshin installer - links the dotfiles into ~/.config and builds the
 # Rust tools.
 #
-# Usage: ./install.sh [--no-reload] [--no-rust] [--tty-autostart]
+# Usage: ./install.sh [options]
+#   --no-reload       Do not reload Hyprland while installing
+#   --no-rust         Skip building the Rust tools
+#   --tty-autostart   Start Hyprland when logging in on tty1
+#   -h, --help        Show this help
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+
 NO_RELOAD=0
 NO_RUST=0
 TTY_AUTOSTART=0
+WARNINGS=()
 
 for arg in "$@"; do
     case "$arg" in
         --no-reload) NO_RELOAD=1 ;;
         --no-rust) NO_RUST=1 ;;
         --tty-autostart) TTY_AUTOSTART=1 ;;
-        *) echo "unknown option: $arg" >&2; exit 2 ;;
+        -h|--help)
+            sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *)
+            echo "unknown option: $arg (see --help)" >&2
+            exit 2
+            ;;
     esac
 done
 
-say() { printf '\033[1;35m::\033[0m %s\n' "$*"; }
+if [ -t 1 ]; then
+    BOLD=$'\033[1m'; DIM=$'\033[2m'; PINK=$'\033[1;35m'; YELLOW=$'\033[1;33m'; GREEN=$'\033[1;32m'; RESET=$'\033[0m'
+else
+    BOLD=""; DIM=""; PINK=""; YELLOW=""; GREEN=""; RESET=""
+fi
+
+say()  { printf '%s::%s %s\n' "$PINK" "$RESET" "$*"; }
+step() { printf '\n%s== %s ==%s\n' "$BOLD" "$*" "$RESET"; }
+warn() { printf '%s!!%s %s\n' "$YELLOW" "$RESET" "$*"; WARNINGS+=("$*"); }
+ok()   { printf '%s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+banner() {
+    cat <<'EOF'
+╭──────────────────────────────────────────────────╮
+│                                                  │
+│   ____ _                          _     _        │
+│  / ___| | ___  __ _ _ __ ___  ___| |__ (_) _ __   │
+│ | |   | |/ _ \/ _` | '_ ` _ \/ __| '_ \| | '_ \  │
+│ | |___| |  __/ (_| | | | | | \__ \ | | | | | | | │
+│  \____|_|\___|\__,_|_| |_| |_|___/_| |_|_|_| |_| │
+│                                                  │
+╰──────────────────────────────────────────────────╯
+EOF
+}
+
+detect_distro() {
+    [ -r /etc/os-release ] || { DISTRO_ID=""; DISTRO_LIKE=""; DISTRO_NAME="Linux"; return; }
+    local info
+    info=$(sh -c '. /etc/os-release; printf "%s|%s|%s" "${ID:-}" "${ID_LIKE:-}" "${PRETTY_NAME:-${NAME:-Linux}}"')
+    DISTRO_ID="${info%%|*}"
+    info="${info#*|}"
+    DISTRO_LIKE="${info%%|*}"
+    DISTRO_NAME="${info#*|}"
+}
 
 link() { # link <source> <target>
     local src="$1" dst="$2"
@@ -38,10 +86,45 @@ link() { # link <source> <target>
     fi
 
     ln -sfn "$src" "$dst"
-    say "Linked $dst -> $src"
+    ok "Linked $dst"
 }
 
-# ---------------- configs ----------------
+banner
+
+# ------------------------------------------------------------------
+step "Checking dependencies"
+# ------------------------------------------------------------------
+detect_distro
+say "Detected: ${DISTRO_NAME} (id: ${DISTRO_ID:-unknown})"
+
+case "$DISTRO_ID" in
+    manjaro)
+        warn "Manjaro is not supported (delayed repos and different tooling)"
+        ;;
+    artix)
+        warn "Artix is not supported (no systemd)"
+        ;;
+    arch|cachyos|endeavouros|garuda|arcolinux|rebornos)
+        ok "Supported Arch-based distro"
+        ;;
+    *)
+        case "$DISTRO_LIKE" in
+            *arch*) ok "Arch-based (via ID_LIKE)" ;;
+            *) warn "This does not look Arch-based - dependencies may be missing" ;;
+        esac
+        ;;
+esac
+
+for cmd in hyprland qs rofi kitty; do
+    have "$cmd" || warn "$cmd is not installed - see the Requirements section in README.md"
+done
+have matugen || warn "matugen is not installed - theme colors will use the built-in palette"
+have waybar || say "Waybar not installed (optional alternative bar)"
+have python3 || warn "python3 is not installed - some color generation will be skipped"
+
+# ------------------------------------------------------------------
+step "Linking configuration"
+# ------------------------------------------------------------------
 mkdir -p "$CONFIG"
 link "$ROOT" "$CONFIG/cleamshin"
 
@@ -53,7 +136,7 @@ link "$CONFIG/cleamshin/hypr/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf"
 link "$CONFIG/cleamshin/quickshell" "$CONFIG/quickshell/cleamshin"
 link "$CONFIG/cleamshin/rofi/config.rasi" "$CONFIG/rofi/config.rasi"
 
-# Terminal, logout menu, notifications, GTK apps
+# Terminal, logout menu, GTK apps
 link "$CONFIG/cleamshin/kitty/kitty.conf" "$CONFIG/kitty/kitty.conf"
 link "$CONFIG/cleamshin/wlogout/layout" "$CONFIG/wlogout/layout"
 link "$CONFIG/cleamshin/gtk/gtk-3.0/settings.ini" "$CONFIG/gtk-3.0/settings.ini"
@@ -70,7 +153,7 @@ link "$CONFIG/cleamshin/fastfetch/config.jsonc" "$CONFIG/fastfetch/config.jsonc"
 # Default file manager
 mkdir -p "$DATA/applications"
 link "$CONFIG/cleamshin/apps/cleamshin-files.desktop" "$DATA/applications/cleamshin-files.desktop"
-if command -v xdg-mime >/dev/null 2>&1; then
+if have xdg-mime; then
     xdg-mime default cleamshin-files.desktop inode/directory || true
 fi
 
@@ -79,25 +162,37 @@ if [ "$TTY_AUTOSTART" -eq 1 ]; then
     link "$CONFIG/cleamshin/fish/cleamshin-tty.fish" "$CONFIG/fish/conf.d/cleamshin-tty.fish"
 fi
 
-# ---------------- rust tools ----------------
-if [ "$NO_RUST" -eq 0 ]; then
+# ------------------------------------------------------------------
+step "Rust tools"
+# ------------------------------------------------------------------
+if [ "$NO_RUST" -eq 1 ]; then
+    say "Skipped (--no-rust)"
+else
     CARGO="$(command -v cargo || true)"
-    [ -z "$CARGO" ] && [ -x "$HOME/.cargo/bin/cargo" ] && CARGO="$HOME/.cargo/bin/cargo"
+    if [ -z "$CARGO" ] && [ -x "$HOME/.cargo/bin/cargo" ]; then
+        CARGO="$HOME/.cargo/bin/cargo"
+    fi
 
-    if [ -n "${CARGO:-}" ]; then
-        say "Building Rust tools (this can take a few minutes the first time)"
-        (cd "$ROOT/settings-rs" && "$CARGO" build --release)
+    if [ -z "$CARGO" ]; then
+        warn "cargo not found - skipping the Rust tools (install rustup, then rerun)"
+    elif ! (cd "$ROOT/settings-rs" && "$CARGO" build --release); then
+        warn "Rust build failed - the rest is installed, rerun later for the tools"
+    else
         mkdir -p "$HOME/.local/bin"
         for bin in cleamshin-settings cleamshin-files cleamshin-files-gui; do
             install -m755 "$ROOT/settings-rs/target/release/$bin" "$HOME/.local/bin/$bin"
-            say "Installed ~/.local/bin/$bin"
+            ok "Installed ~/.local/bin/$bin"
         done
-    else
-        say "cargo not found - skipping Rust tools (install rustup, then rerun)"
+        case ":$PATH:" in
+            *":$HOME/.local/bin:"*) ;;
+            *) warn "~/.local/bin is not in PATH - add it to use the tools" ;;
+        esac
     fi
 fi
 
-# ---------------- permissions and generated files ----------------
+# ------------------------------------------------------------------
+step "Finishing"
+# ------------------------------------------------------------------
 chmod +x "$ROOT"/hypr/scripts/*.sh "$ROOT"/rofi/*.sh 2>/dev/null || true
 
 if [ ! -s "$ROOT/current_theme" ]; then
@@ -106,13 +201,20 @@ fi
 
 # Regenerate theme colors (rofi, kitty, mako, waybar, hyprlock)
 if [ "$NO_RELOAD" -eq 1 ]; then
-    "$ROOT/hypr/scripts/theme-set.sh" "$(cat "$ROOT/current_theme")" --no-reload --no-wallpaper || true
+    "$ROOT/hypr/scripts/theme-set.sh" "$(cat "$ROOT/current_theme")" --no-reload --no-wallpaper || warn "theme colors were not fully regenerated"
 else
-    "$ROOT/hypr/scripts/theme-set.sh" "$(cat "$ROOT/current_theme")" || true
+    "$ROOT/hypr/scripts/theme-set.sh" "$(cat "$ROOT/current_theme")" || warn "theme colors were not fully regenerated"
 fi
 
-# Render the Waybar layout once
 "$ROOT/hypr/scripts/waybar-set.sh" >/dev/null 2>&1 || true
 
-say "Installed. Log out and back in to start the island."
+# ------------------------------------------------------------------
+step "Done"
+# ------------------------------------------------------------------
+if [ "${#WARNINGS[@]}" -gt 0 ]; then
+    printf '%sWarnings:%s\n' "$YELLOW" "$RESET"
+    for w in "${WARNINGS[@]}"; do printf '  - %s\n' "$w"; done
+fi
+
+say "Log out and back in to start the island (or run: qs -n -c cleamshin &)."
 say "Theme: SUPER+SHIFT+T   Launcher: SUPER+A   Power: SUPER+P   Settings: SUPER+SHIFT+comma"
