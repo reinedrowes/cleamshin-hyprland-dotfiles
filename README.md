@@ -38,7 +38,7 @@ For the Rust tools: `rustup` (or `rustc` + `cargo`).
 ## Install
 
 ```bash
-git clone <your-repo> ~/cleamshin
+git clone https://github.com/reinedrowes/cleamshin-hyprland-dotfiles.git ~/cleamshin
 cd ~/cleamshin
 ./install.sh
 ```
