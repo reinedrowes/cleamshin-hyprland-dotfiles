@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Cleamshin Files
+Comment=Rust file manager for Cleamshin
+Exec=cleamshin-files-gui %U
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileManager;
+MimeType=inode/directory;
+Keywords=files;manager;explorer;dolphin;

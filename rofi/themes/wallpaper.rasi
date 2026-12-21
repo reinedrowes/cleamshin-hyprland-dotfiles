@@ -1,0 +1,76 @@
+@import "colors.rasi"
+
+// Hero-select style wallpaper picker: large preview tiles in a grid.
+
+* {
+    font: "JetBrains Mono 9";
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 88%;
+    height: 82%;
+    padding: 22px;
+    border-radius: 26px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @outline;
+}
+
+mainbox {
+    spacing: 14px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    padding: 10px 16px;
+    spacing: 8px;
+    border-radius: 16px;
+    background-color: @bgAlt;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: @accent;
+}
+
+entry {
+    placeholder: "Pick a wallpaper…";
+    placeholder-color: @muted;
+}
+
+listview {
+    columns: 4;
+    lines: 2;
+    spacing: 14px;
+    dynamic: true;
+    fixed-height: false;
+    scrollbar: false;
+}
+
+element {
+    padding: 10px;
+    spacing: 6px;
+    border-radius: 20px;
+    orientation: vertical;
+}
+
+element normal.normal {
+    background-color: @bgAlt;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: @accentText;
+}
+
+element-icon {
+    size: 240px;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+    font: "JetBrains Mono 8";
+}

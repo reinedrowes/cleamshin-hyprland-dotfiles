@@ -1,0 +1,14 @@
+configuration {
+    font: "JetBrains Mono 11";
+    show-icons: true;
+    icon-theme: "Adwaita";
+    drun-display-format: "{name}";
+    display-drun: "Apps";
+    disable-history: false;
+    // Always rescan installed applications (no stale drun cache)
+    drun-use-desktop-cache: false;
+    drun-reload-desktop-cache: true;
+    click-to-exit: true;
+}
+
+@import "themes/colors.rasi"

@@ -1,0 +1,75 @@
+@import "colors.rasi"
+
+/* Hero-style theme chooser: big wallpaper previews. */
+
+* {
+    font: "JetBrains Mono 10";
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 920px;
+    height: 620px;
+    padding: 20px;
+    border-radius: 26px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @outline;
+}
+
+mainbox {
+    spacing: 14px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    padding: 10px 16px;
+    spacing: 8px;
+    border-radius: 16px;
+    background-color: @bgAlt;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: @accent;
+}
+
+entry {
+    placeholder: "Choose a theme…";
+    placeholder-color: @muted;
+}
+
+listview {
+    columns: 3;
+    lines: 2;
+    spacing: 14px;
+    dynamic: true;
+    fixed-height: false;
+    scrollbar: false;
+}
+
+element {
+    padding: 10px;
+    spacing: 8px;
+    border-radius: 20px;
+    orientation: vertical;
+}
+
+element normal.normal {
+    background-color: @bgAlt;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: @accentText;
+}
+
+element-icon {
+    size: 260px;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+}

@@ -1,0 +1,14 @@
+# Build artifacts
+settings-rs/target/
+
+# Logs and runtime junk
+*.qslog
+*.log
+
+# Backups
+*.bak
+*.cleamshin-backup.*
+
+# Editor / OS noise
+.DS_Store
+*.swp

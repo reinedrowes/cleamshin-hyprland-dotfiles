@@ -1,0 +1,30 @@
+singleton Theme 1.0 Theme.qml
+singleton SysInfo 1.0 SysInfo.qml
+Bar 1.0 Bar.qml
+Wallpaper 1.0 Wallpaper.qml
+Osd 1.0 Osd.qml
+OsdIcon 1.0 OsdIcon.qml
+Media 1.0 Media.qml
+Dashboard 1.0 Dashboard.qml
+DevicesTab 1.0 DevicesTab.qml
+CpuGpu 1.0 CpuGpu.qml
+Slider 1.0 Slider.qml
+Workspaces 1.0 Workspaces.qml
+Clock 1.0 Clock.qml
+IslandButton 1.0 IslandButton.qml
+StatChip 1.0 StatChip.qml
+PowerGlyph 1.0 PowerGlyph.qml
+Sparkline 1.0 Sparkline.qml
+ControlCenter 1.0 ControlCenter.qml
+singleton DeviceInfo 1.0 DeviceInfo.qml
+Segment 1.0 Segment.qml
+Dock 1.0 Dock.qml
+SettingsWindow 1.0 SettingsWindow.qml
+LockGlyph 1.0 LockGlyph.qml
+UnlockFade 1.0 UnlockFade.qml
+ExpressiveCard 1.0 ExpressiveCard.qml
+SettingChip 1.0 SettingChip.qml
+WidgetsTab 1.0 WidgetsTab.qml
+FilesTab 1.0 FilesTab.qml
+WallpaperCarousel 1.0 WallpaperCarousel.qml
+ThemeCarousel 1.0 ThemeCarousel.qml

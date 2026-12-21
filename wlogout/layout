@@ -1,0 +1,30 @@
+{
+    "label" : "lock",
+    "action" : "sh -c '$HOME/.config/cleamshin/hypr/scripts/lock.sh'",
+    "text" : "Lock",
+    "keybind" : "l"
+}
+{
+    "label" : "logout",
+    "action" : "sh -c '$HOME/.config/cleamshin/hypr/scripts/power.sh exit'",
+    "text" : "Logout",
+    "keybind" : "e"
+}
+{
+    "label" : "suspend",
+    "action" : "sh -c '$HOME/.config/cleamshin/hypr/scripts/power.sh suspend'",
+    "text" : "Sleep",
+    "keybind" : "u"
+}
+{
+    "label" : "reboot",
+    "action" : "sh -c '$HOME/.config/cleamshin/hypr/scripts/power.sh reboot'",
+    "text" : "Reboot",
+    "keybind" : "r"
+}
+{
+    "label" : "shutdown",
+    "action" : "sh -c '$HOME/.config/cleamshin/hypr/scripts/power.sh shutdown'",
+    "text" : "Shutdown",
+    "keybind" : "s"
+}

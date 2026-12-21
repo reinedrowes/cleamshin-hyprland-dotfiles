@@ -1,0 +1,55 @@
+@import "colors.rasi"
+
+* {
+    font: "JetBrains Mono 11";
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 360px;
+    padding: 14px;
+    border-radius: 18px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @outline;
+}
+
+mainbox {
+    spacing: 10px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    padding: 8px 12px;
+    spacing: 6px;
+    border-radius: 10px;
+    background-color: @bgAlt;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: @accent;
+}
+
+entry {
+    placeholder: "Search...";
+    placeholder-color: @muted;
+}
+
+listview {
+    lines: 8;
+    spacing: 4px;
+    dynamic: true;
+    scrollbar: false;
+}
+
+element {
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: @accentText;
+}

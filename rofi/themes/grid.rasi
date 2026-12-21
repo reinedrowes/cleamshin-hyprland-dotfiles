@@ -1,0 +1,71 @@
+@import "colors.rasi"
+
+* {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+window {
+    width: 720px;
+    padding: 18px;
+    border-radius: 20px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @outline;
+}
+
+mainbox {
+    spacing: 12px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    padding: 10px 14px;
+    spacing: 8px;
+    border-radius: 12px;
+    background-color: @bgAlt;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: @accent;
+}
+
+entry {
+    placeholder: "Search apps...";
+    placeholder-color: @muted;
+}
+
+listview {
+    columns: 5;
+    lines: 3;
+    spacing: 6px;
+    dynamic: true;
+    fixed-height: false;
+    scrollbar: false;
+}
+
+element {
+    padding: 12px 8px;
+    spacing: 6px;
+    border-radius: 14px;
+    orientation: vertical;
+}
+
+element normal.normal {
+    background-color: transparent;
+}
+
+element selected {
+    background-color: @accent;
+    text-color: @accentText;
+}
+
+element-icon {
+    size: 40px;
+}
+
+element-text {
+    horizontal-align: 0.5;
+    vertical-align: 0.5;
+}

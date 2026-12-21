@@ -1,0 +1,159 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 38,
+    "margin-top": 6,
+    "margin-bottom": 6,
+    "margin-left": 10,
+    "margin-right": 10,
+    "spacing": 8,
+
+    "modules-left": ["image#logo", "hyprland/workspaces", "hyprland/window"],
+    "modules-center": ["mpris", "clock"],
+    "modules-right": ["network", "backlight", "pulseaudio", "cpu", "memory", "temperature", "battery", "tray", "idle_inhibitor", "custom/screenshot", "custom/lock", "custom/theme", "custom/power", "custom/control"],
+
+    "hyprland/workspaces": {
+        "format": "{icon}",
+        "on-click": "activate",
+        "on-click-right": "close",
+        "all-outputs": false,
+        "persistent-workspaces": {
+            "*": 10
+        },
+        "format-icons": {
+            "active": "\uf111",
+            "default": "\uf10c",
+            "empty": "\uf10c",
+            "urgent": "\uf111"
+        }
+    },
+
+    "hyprland/window": {
+        "format": "{title}",
+        "max-length": 40,
+        "separate-outputs": true
+    },
+
+    "clock": {
+        "format": "{:%H:%M}",
+        "format-alt": "{:%A, %B %d}",
+        "tooltip-format": "<tt>{calendar}</tt>"
+    },
+
+    "mpris": {
+        "format": "{player_icon} {title}",
+        "format-paused": "{status_icon} {title}",
+        "max-length": 30,
+        "player-icons": {
+            "default": "\uf001",
+            "firefox": "\uf269"
+        },
+        "status-icons": {
+            "paused": "\uf04c"
+        },
+        "ignored-players": ["kdeconnect"]
+    },
+
+    "image#logo": {
+        "path": "/home/reined/cleamshin/assets/logo.png",
+        "size": 18,
+        "on-click": "$HOME/.config/cleamshin/rofi/launch.sh"
+    },
+
+    "network": {
+        "format-wifi": "\uf1eb",
+        "format-ethernet": "\uf0ac wired",
+        "format-disconnected": "\uf05e offline",
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)",
+        "on-click": "kitty -e nmtui",
+        "on-click-right": "nm-connection-editor"
+    },
+
+    "backlight": {
+        "format": "\uf185 {percent}%",
+        "tooltip": false,
+        "on-scroll-up": "brightnessctl set 5%+",
+        "on-scroll-down": "brightnessctl set 5%-"
+    },
+
+    "pulseaudio": {
+        "format": "\uf028 {volume}%",
+        "format-muted": "\uf026 muted",
+        "tooltip": false,
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-scroll-up": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+",
+        "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    },
+
+    "cpu": {
+        "format": "\uf2db {usage}%",
+        "interval": 3,
+        "tooltip": false
+    },
+
+    "memory": {
+        "format": "\uf1c0 {percentage}%",
+        "interval": 3,
+        "tooltip": false
+    },
+
+    "temperature": {
+        "thermal-zone": 0,
+        "format": "\uf2c9 {temperatureC}°C",
+        "critical-threshold": 90,
+        "format-critical": "\uf2c9 {temperatureC}°C",
+        "tooltip": false
+    },
+
+    "battery": {
+        "format": "\uf240 {capacity}%",
+        "states": {
+            "warning": 20,
+            "critical": 10
+        }
+    },
+
+    "tray": {
+        "spacing": 8
+    },
+
+    "custom/theme": {
+        "format": "\uf1fc",
+        "tooltip": false,
+        "on-click": "$HOME/.config/cleamshin/hypr/scripts/theme-menu.sh"
+    },
+
+    "idle_inhibitor": {
+        "format": "{icon}",
+        "format-icons": {
+            "activated": "\uf06e",
+            "deactivated": "\uf070"
+        },
+        "tooltip-format-activated": "Idle inhibited",
+        "tooltip-format-deactivated": "Idle normal"
+    },
+
+    "custom/screenshot": {
+        "format": "\uf030",
+        "tooltip": false,
+        "on-click": "$HOME/.config/cleamshin/hypr/scripts/screenshot.sh region"
+    },
+
+    "custom/lock": {
+        "format": "\uf023",
+        "tooltip": false,
+        "on-click": "$HOME/.config/cleamshin/hypr/scripts/lock.sh"
+    },
+
+    "custom/control": {
+        "format": "\uf1de",
+        "tooltip": false,
+        "on-click": "qs ipc -c cleamshin call cleamshin toggleMenu"
+    },
+
+    "custom/power": {
+        "format": "\uf011",
+        "tooltip": false,
+        "on-click": "wlogout -l $HOME/.config/wlogout/layout -C $HOME/.config/wlogout/style.css -b 5 -m 64"
+    }
+}

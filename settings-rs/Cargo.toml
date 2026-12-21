@@ -1,0 +1,25 @@
+[package]
+name = "cleamshin-settings"
+version = "1.1.0"
+edition = "2021"
+description = "Rust settings engine and file manager for the Cleamshin Hyprland dotfiles"
+
+[dependencies]
+eframe = "0.27"
+
+[[bin]]
+name = "cleamshin-settings"
+path = "src/main.rs"
+
+[[bin]]
+name = "cleamshin-files"
+path = "src/bin/files.rs"
+
+[[bin]]
+name = "cleamshin-files-gui"
+path = "src/bin/files-gui.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
