@@ -65,6 +65,10 @@ Item {
         }
     }
 
+    function reload() {
+        proc.running = true;
+    }
+
     Timer {
         interval: 60000
         running: true

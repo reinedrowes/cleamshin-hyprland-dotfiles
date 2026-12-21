@@ -1074,6 +1074,27 @@ FloatingWindow {
                         }
                     }
 
+                    SettingRow {
+                        title: "Device picture"
+                        sub: "Image in the Devices tab"
+                        glyph: "\uf03e"
+                        bubbleColor: Theme.accent2
+
+                        SettingChip {
+                            text: "Choose"
+                            onClicked: {
+                                win.run("device-picture.sh");
+                                devicePictureRefresh.restart();
+                            }
+                        }
+                    }
+
+                    Timer {
+                        id: devicePictureRefresh
+                        interval: 1200
+                        onTriggered: DeviceInfo.reload()
+                    }
+
                     SectionLabel { text: "POWER" }
 
                     SettingRow {

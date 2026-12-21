@@ -33,15 +33,22 @@ if [ -r /etc/os-release ]; then
     distro=$(sh -c '. /etc/os-release; printf "%s" "${PRETTY_NAME:-${NAME:-Linux}}"')
     distro_id=$(sh -c '. /etc/os-release; printf "%s" "${ID:-linux}"')
 fi
+# Generic across Arch-based (and other) distros.
 distro_logo=""
 for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
-    for ext in svg png; do
-        if [ -f "$d/$distro_id.$ext" ]; then
-            distro_logo="$d/$distro_id.$ext"
-            break 2
-        fi
+    for name in "$distro_id" archlinux arch linux tux; do
+        for ext in svg png; do
+            if [ -f "$d/$name.$ext" ]; then
+                distro_logo="$d/$name.$ext"
+                break 3
+            fi
+        done
     done
 done
+if [ -z "$distro_logo" ]; then
+    distro_logo=$(find /usr/share/icons/hicolor -maxdepth 3 -type f \
+        \( -iname "*distributor-logo*" -o -iname "*$distro_id*" \) 2>/dev/null | head -1)
+fi
 kernel=$(uname -r)
 cpu=$(awk -F': ' '/model name/{print $2; exit}' /proc/cpuinfo)
 cores=$(nproc 2>/dev/null || echo 1)

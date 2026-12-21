@@ -1,0 +1,109 @@
+/* Cleamshin GTK3 rice - applies to polkit-gnome and other GTK apps. */
+
+@define-color cs_bg #0b1626;
+@define-color cs_bg_alt #12233a;
+@define-color cs_fg #e8f4ff;
+@define-color cs_muted #7fa5c9;
+@define-color cs_accent #1297f0;
+@define-color cs_danger #f7768e;
+
+* {
+    font-family: "JetBrains Mono", "Noto Sans", sans-serif;
+    outline-color: alpha(@cs_accent, 0.6);
+    outline-style: solid;
+    outline-width: 1px;
+    outline-offset: -2px;
+}
+
+window,
+dialog,
+.background {
+    background-color: @cs_bg;
+    color: @cs_fg;
+    border-radius: 18px;
+}
+
+label {
+    color: @cs_fg;
+}
+
+label:disabled {
+    color: @cs_muted;
+}
+
+entry {
+    background-color: @cs_bg_alt;
+    color: @cs_fg;
+    border: 1px solid alpha(@cs_fg, 0.12);
+    border-radius: 10px;
+    padding: 8px 12px;
+    min-height: 22px;
+    caret-color: @cs_accent;
+    transition: border-color 160ms ease;
+}
+
+entry:focus {
+    border-color: @cs_accent;
+    box-shadow: 0 0 0 2px alpha(@cs_accent, 0.25);
+}
+
+button {
+    background-color: @cs_bg_alt;
+    color: @cs_fg;
+    border: 1px solid alpha(@cs_fg, 0.12);
+    border-radius: 10px;
+    padding: 6px 14px;
+    transition: background-color 160ms ease;
+}
+
+button:hover {
+    background-color: alpha(@cs_accent, 0.25);
+}
+
+button.default,
+button:focus {
+    background-color: @cs_accent;
+    color: #04121f;
+    border-color: @cs_accent;
+}
+
+headerbar,
+.titlebar {
+    background-color: @cs_bg;
+    color: @cs_fg;
+    box-shadow: none;
+    border: none;
+}
+
+separator {
+    background-color: alpha(@cs_fg, 0.1);
+    min-width: 1px;
+    min-height: 1px;
+}
+
+levelbar block.filled {
+    background-color: @cs_accent;
+}
+
+levelbar block.empty {
+    background-color: alpha(@cs_fg, 0.12);
+}
+
+progressbar trough {
+    background-color: alpha(@cs_fg, 0.1);
+    border-radius: 6px;
+}
+
+progressbar progress {
+    background-color: @cs_accent;
+    border-radius: 6px;
+}
+
+scrollbar slider {
+    background-color: alpha(@cs_fg, 0.2);
+    border-radius: 6px;
+}
+
+scrollbar slider:hover {
+    background-color: alpha(@cs_accent, 0.5);
+}

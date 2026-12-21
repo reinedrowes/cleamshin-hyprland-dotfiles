@@ -1,51 +1,39 @@
 # Cleamshin
 
-A Fluent-inspired Hyprland setup with a floating **island bar** built in
-Quickshell: clock, CPU speed, RAM, workspaces, power button, plus an expandable
-**dashboard** and **control center**.
+A Fluent-inspired **Hyprland** setup with a floating **island bar** built in
+Quickshell: clock, CPU speed, RAM, workspaces, power, a dashboard, devices,
+CPU & GPU, widgets (calendar / weather / clipboard), a file browser, and a
+macOS-style control center.
+
+See [FEATURES.md](FEATURES.md) for the full feature list.
 
 ```
-        ╭──────────────────────────────────────────────────────────────╮
-        │  ▦  ● ● ● ● ●   14:32  CPU 3.20G  RAM 5.1G  ☰  ⏻            │
-        ╰──────────────────────────────────────────────────────────────╯
+        ╭──────────────────────────────────────────────────────────╮
+        │  ▦  ●●●       14:32  CPU 3.20G  RAM 5.1G  ▤  ⏻         │
+        ╰──────────────────────────────────────────────────────────╯
 ```
-
-## Features
-
-- **Island bar** (Quickshell/QML) - centered, rounded, click-through outside the
-  island, with spring-morphing size and animated workspace pills.
-- **Four tabs** - Media, Dashboard, Devices and CPU & GPU, plus a control
-  center (Wi-Fi/Bluetooth, volume, brightness, theme, power).
-- **Built-in wallpaper** - Quickshell draws the active theme's wallpaper, so no
-  hyprpaper/swww is required.
-- **OSD** - volume/brightness overlay that slides in under the island and fades
-  out on its own.
-- **Dashboard** - CPU usage sparkline, CPU clock speed, RAM usage, uptime,
-  temperature, kernel, battery.
-- **Control center** - Wi-Fi/Bluetooth toggles, volume, brightness, theme
-  swatches and power actions.
-- **5 themes** - Aurora, Blossom, Dusk, Frost, Horizon. Each ships with a
-  wallpaper and recolors Hyprland, the island and rofi live.
-- **Fluent motion** - `windowsIn`/`windowsOut` use the `slide` style.
-- **Rofi grid launcher** that toggles open/closed with `SUPER+D`.
-- **Hyprland Lua config** - fully split into `monitors`, `environment`,
-  `appearance`, `animations`, `keybinds`, `rules`, `autostart` and `theme`.
 
 ## Requirements
 
-- Hyprland **0.55+** (Lua config). Tested on 0.57.2.
-- Quickshell (`qs`) 0.3+
-- rofi (wayland fork recommended)
-- Optional: `hyprlock`,
-  `hypridle`, `cliphist` + `wl-clipboard`, `grim` + `slurp`, `brightnessctl`,
-  `nmcli`, `bluetoothctl`, Nerd Fonts for rofi icons.
-
-Arch example:
+Works on any **Arch-based** distro (Arch, EndeavourOS, Manjaro, CachyOS, …)
+with Hyprland 0.55+.
 
 ```bash
-sudo pacman -S hyprland quickshell rofi-wayland hyprpaper kitty dolphin firefox \
-    grim slurp wl-clipboard cliphist brightnessctl hyprlock hypridle
+# core
+sudo pacman -S hyprland quickshell rofi-wayland kitty xdg-utils python3 \
+    ttf-jetbrains-mono-nerd noto-fonts
+
+# colors / wallpaper / bar
+sudo pacman -S matugen awww                        # awww or swww/hyprpaper
+
+# optional but recommended
+sudo pacman -S waybar wlogout hyprlock hypridle \
+    grim slurp wl-clipboard cliphist brightnessctl \
+    networkmanager bluez bluez-utils polkit-gnome \
+    playerctl curl fish
 ```
+
+For the Rust tools: `rustup` (or `rustc` + `cargo`).
 
 ## Install
 
@@ -55,117 +43,122 @@ cd ~/cleamshin
 ./install.sh
 ```
 
-The installer links:
+Options:
 
-| Source                    | Target                                  |
-| ------------------------- | --------------------------------------- |
-| the repo                  | `~/.config/cleamshin`                    |
-| `hypr/hyprland.lua`       | `~/.config/hypr/hyprland.lua`             |
-| `quickshell/`             | `~/.config/quickshell/cleamshin`          |
-| `rofi/config.rasi`        | `~/.config/rofi/config.rasi`              |
+| Flag | Meaning |
+| ---- | ------- |
+| `--no-reload` | Do not reload Hyprland while installing |
+| `--no-rust` | Skip building the Rust tools |
+| `--tty-autostart` | Start Hyprland when logging in on tty1 |
 
-Existing files are backed up with a `.cleamshin-backup.<timestamp>` suffix.
-Use `./install.sh --no-reload` to skip reloading Hyprland.
+The installer links everything into `~/.config` (backing up existing files
+with a `.cleamshin-backup.<timestamp>` suffix), builds the Rust tools into
+`~/.local/bin`, registers the file manager as the default for directories,
+and regenerates the theme colors.
 
-## Themes
+Log out and back in (or run `hyprctl reload`) afterwards.
 
-Switch from the control center, with `SUPER+SHIFT+T`, or:
+## What gets linked
 
-```bash
-hypr/scripts/theme-set.sh dusk
-```
-
-Each theme is a data file in `hypr/themes/<name>.lua`:
-
-```lua
-return {
-    name = "Dusk",
-    wallpaper = "dusk.jpg",
-    bg = "#16131f", bgAlt = "#1f1a2b", fg = "#e6e1f5", muted = "#9a93ad",
-    accent = "#b48ef7", accent2 = "#7c6ff7", onAccent = "#120d20",
-    danger = "#f7768e",
-}
-```
-
-Drop a wallpaper in `wallpapers/` or point `wallpaper` at an absolute path.
-`theme-set.sh` updates `current_theme`, rofi colors, the wallpaper and reloads
-Hyprland; the island recolors live.
+| Source | Target |
+| ------ | ------ |
+| the repo | `~/.config/cleamshin` |
+| `hypr/hyprland.lua` | `~/.config/hypr/hyprland.lua` |
+| `hypr/hyprlock.conf` | `~/.config/hypr/hyprlock.conf` |
+| `quickshell/` | `~/.config/quickshell/cleamshin` |
+| `rofi/config.rasi` | `~/.config/rofi/config.rasi` |
+| `kitty/kitty.conf` | `~/.config/kitty/kitty.conf` |
+| `wlogout/layout` | `~/.config/wlogout/layout` |
+| `gtk/gtk-3.0/*` | `~/.config/gtk-3.0/*` |
+| `waybar/*` | `~/.config/waybar/*` |
+| `fastfetch/config.jsonc` | `~/.config/fastfetch/config.jsonc` |
+| `apps/cleamshin-files.desktop` | `~/.local/share/applications/` |
 
 ## Keybinds
 
-| Keys                         | Action                          |
-| ---------------------------- | ------------------------------- |
-| `SUPER+Return`               | Terminal (kitty)                |
-| `SUPER+E`                    | File manager (dolphin)          |
-| `SUPER+B`                    | Browser (firefox)               |
-| `SUPER+D` / `SUPER+Space`     | Toggle rofi grid launcher       |
-| `SUPER+Escape`               | Power menu (rofi)               |
-| `SUPER+V`                    | Clipboard history               |
-| `SUPER+SHIFT+T`              | Theme picker                    |
-| `SUPER+SHIFT+R`              | Restart the island bar          |
-| `SUPER+Q`                    | Close window                    |
-| `SUPER+SHIFT+Q`              | Exit Hyprland                   |
-| `SUPER+F` / `SUPER+SHIFT+F`   | Fullscreen / maximize           |
-| `SUPER+SHIFT+Space`          | Toggle floating                 |
-| `SUPER+P` / `SUPER+T`         | Pseudo / toggle split           |
-| `SUPER+arrows` or `HJKL`      | Focus                           |
-| `SUPER+SHIFT+arrows/HJKL`     | Move window                     |
-| `SUPER+CTRL+arrows`           | Resize window                   |
-| `SUPER+ALT+arrows`           | Swap window                     |
-| `SUPER+1..0`                 | Workspace 1-10                  |
-| `SUPER+SHIFT+1..0`           | Move window to workspace        |
-| `SUPER+S` / `SUPER+SHIFT+S`   | Scratchpad / move to scratchpad |
-| `SUPER+CTRL+L`               | Lock screen                     |
-| `Print` / `SHIFT+Print`       | Screenshot region / full        |
-| `SUPER+Print`                | Save region screenshot          |
+| Keys | Action |
+| ---- | ------ |
+| `Super+T` | Terminal (kitty) |
+| `Super+E` | File manager |
+| `Super+B` | Browser (firefox) |
+| `Super+A` | App menu (rofi) |
+| `Super+Space` | Island menu |
+| `Super+W` | Wallpaper switcher (island) |
+| `Super+Shift+T` | Theme switcher (island) |
+| `Super+P` | Power menu (wlogout) |
+| `Super+Shift+U` | Utilities |
+| `Super+C` | Yapfast |
+| `Super+D` | Float / free window |
+| `Super+Shift+D` | Center window |
+| `Super+L` | Lock |
+| `Super+Q` | Close window |
+| `Super+F` | Fullscreen |
+| `Super+Shift+Space` | Toggle floating |
+| `Super+arrows` / `HJL` | Focus |
+| `Super+Shift+arrows` | Move window |
+| `Super+Ctrl+arrows` | Resize window |
+| `Super+1..0` | Workspaces |
+| `Super+Shift+1..0` | Move window to workspace |
+| `Super+S` | Scratchpad |
+| `Super+K` | Keybinds menu |
+| `Super+Shift+comma` | Settings app |
+| `Super+Shift+B` | Island / Waybar |
+| `Print` | Screenshot region |
+
+## Themes
+
+12 themes (Aurora, Blossom, Dusk, Frost, Horizon, Palms, Mist, Moonlit,
+Sakura, Phlox, Velvet, Retro), each derived from its wallpaper with matugen.
+Switch from the island carousel (`Super+Shift+T`), the Settings app, or:
+
+```bash
+hypr/scripts/theme-set.sh dusk
+cleamshin-settings theme dusk
+```
+
+Colors are synchronized to the island, rofi, kitty, mako, Waybar and
+hyprlock. Wallpaper engine is switchable between awww and a Quickshell layer.
 
 ## Layout
 
 ```
 cleamshin/
 ├── hypr/
-│   ├── hyprland.lua     # entry point (requires the modules below)
-│   ├── monitors.lua     # monitor layout + scale
-│   ├── environment.lua  # env vars
-│   ├── appearance.lua   # gaps, rounding, blur, input, gestures
-│   ├── animations.lua   # Fluent motion, slide windowsIn/Out
-│   ├── keybinds.lua
-│   ├── rules.lua        # window / layer rules
-│   ├── autostart.lua
-│   ├── theme.lua        # loads the active palette
-│   ├── themes/*.lua     # 5 palettes
-│   ├── scripts/         # theme, wallpaper, power, sysinfo, ...
-│   └── legacy-conf/     # old hyprland.conf version (pre-Lua)
-├── quickshell/          # island bar
-├── rofi/                # grid launcher + themes
-├── wallpapers/
-├── current_theme
-└── install.sh
+│   ├── hyprland.lua        # entry point
+│   ├── monitors.lua  environment.lua  appearance.lua
+│   ├── animations.lua      # Fluent motion, slide windowsIn/Out
+│   ├── keybinds.lua  rules.lua  autostart.lua  game-mode.lua
+│   ├── theme.lua           # loads the active palette
+│   ├── themes/*.lua        # 12 palettes
+│   ├── hyprlock.conf
+│   ├── scripts/            # theme, wallpaper, dock, utils, screenshots…
+│   └── legacy-conf/        # old .conf version (pre-Lua Hyprland)
+├── quickshell/             # the island, dock, OSD, settings app
+├── rofi/                   # grid launcher + themes + pin picker
+├── waybar/                 # alternative bar (config + CSS)
+├── wlogout/  kitty/  gtk/  fastfetch/  fish/
+├── settings-rs/            # Rust settings CLI + file manager (TUI/GUI)
+├── apps/  assets/  device/  wallpapers/
+├── install.sh  FEATURES.md  README.md
+└── current_theme  island_*  dock_*  …   # live state files
 ```
 
-## Island
+## Rust tools
 
-- **Media** - now playing (MPRIS) and volume.
-- **Dashboard** - clock, an overview of CPU, memory, processes, battery, media
-  and device.
-- **Devices** - hardware identity: manufacturer, model, release/firmware date,
-  board, CPU, GPU, memory, kernel.
-- **CPU & GPU** - clock speed, usage graph, GPU, uptime, temperature, kernel and
-  top processes.
-- **Control center** - click the sliders icon or the power button for Wi-Fi,
-  Bluetooth, brightness, theme swatches and power actions.
-- **Escape** or click the active icon again to collapse.
-- Workspace dots: click to switch, the active one grows into a pill.
-- Theme swatches trigger a circular ripple transition.
+`settings-rs/` builds three binaries:
+
+- `cleamshin-settings` – settings CLI (theme, shape, position, size, dock…)
+- `cleamshin-files` – lightweight TUI file manager (~2.5 MB RAM)
+- `cleamshin-files-gui` – Dolphin-style GUI file manager (default for folders)
+
+See [settings-rs/README.md](settings-rs/README.md).
 
 ## Notes
 
-- `hypr/legacy-conf/` keeps the old `.conf` configuration for Hyprland builds
-  that still read hyprlang. Hyprland 0.57+ uses the Lua config.
-- Screenshots need `grim` + `slurp`; clipboard history needs `cliphist` and
-  `wl-clipboard`.
-- Rofi themes use `rofi/themes/colors.rasi`, regenerated by the theme switcher.
-- Kitty and mako colors are regenerated on theme change. Kitty uses `matugen`
-  (from the wallpaper) when available, and the theme palette otherwise.
-- The wallpaper is drawn by Quickshell itself; `hyprpaper`/`swww`/`swaybg` are
-  only used if you prefer them.
+- State lives in small files at the repo root (`current_theme`, `island_shape`,
+  `island_position`, `island_size`, `dock_enabled`, `dock_pins`, …) that both
+  the QML shell and the Rust tools read and watch.
+- Wallpapers and the device picture are under `wallpapers/` and `device/`;
+  insert a device picture from Settings → System → Device picture.
+- `hypr/legacy-conf/` keeps the old `.conf` configuration for older
+  Hyprland builds; Hyprland 0.55+ uses the Lua config.
