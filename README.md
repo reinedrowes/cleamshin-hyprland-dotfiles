@@ -1,5 +1,7 @@
 # Cleamshin
 
+![Cleamshin](assets/banner.png)
+
 A Fluent-inspired **Hyprland** setup with a floating **island bar** built in
 Quickshell: clock, CPU speed, RAM, workspaces, power, a dashboard, devices,
 CPU & GPU, widgets (calendar / weather / clipboard), a file browser, and a
