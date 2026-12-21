@@ -23,8 +23,8 @@ with Hyprland 0.55+.
 sudo pacman -S hyprland quickshell rofi-wayland kitty xdg-utils python3 \
     ttf-jetbrains-mono-nerd noto-fonts
 
-# colors / wallpaper / bar
-sudo pacman -S matugen awww                        # awww or swww/hyprpaper
+# colors / wallpaper / bar (AUR packages - use yay/paru)
+yay -S matugen awww                               # or swww/hyprpaper from pacman
 
 # optional but recommended
 sudo pacman -S waybar wlogout hyprlock hypridle \
@@ -34,6 +34,9 @@ sudo pacman -S waybar wlogout hyprlock hypridle \
 ```
 
 For the Rust tools: `rustup` (or `rustc` + `cargo`).
+
+`matugen` and `awww` are AUR packages, so install an AUR helper first
+(`sudo pacman -S --needed base-devel git && yay` or `paru`).
 
 ## Install
 
