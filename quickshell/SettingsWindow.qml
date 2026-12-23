@@ -15,6 +15,9 @@ FloatingWindow {
     property string search: ""
     property string page: "main"
     property bool dndOn: false
+    // Toggled on every open so the page reveal replays even when the
+    // window reopens on the same page.
+    property bool reveal: false
 
     // One-by-one reveal of the About wordmark. Driven by a timer so it
     // restarts reliably every time the page is shown.
@@ -47,9 +50,12 @@ FloatingWindow {
     onSettingsOpenChanged: {
         if (!settingsOpen) {
             closeResetTimer.restart();
-        } else if (page === "about") {
-            aboutLogo.spinAngle += 360;
-            replayWordmark();
+        } else {
+            reveal = true;
+            if (page === "about") {
+                aboutLogo.spinAngle += 360;
+                replayWordmark();
+            }
         }
     }
 
@@ -72,8 +78,10 @@ FloatingWindow {
         id: closeResetTimer
         interval: 400
         onTriggered: {
-            if (!win.settingsOpen)
+            if (!win.settingsOpen) {
                 win.go("main");
+                win.reveal = false;
+            }
         }
     }
 
@@ -202,14 +210,14 @@ FloatingWindow {
                 Layout.fillWidth: true
                 implicitHeight: 46
                 radius: 23
-                opacity: win.page === "main" ? 1 : 0
+                opacity: win.reveal && win.page === "main" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "main" ? 1 : 0.92
+                scale: win.reveal && win.page === "main" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("main")
-                    y: win.page === "main" ? 0 : 10
+                    y: win.reveal && win.page === "main" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -307,9 +315,9 @@ FloatingWindow {
             // ============ MAIN ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "main" ? 1 : 0
+                opacity: win.reveal && win.page === "main" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "main" ? 1 : 0.92
+                scale: win.reveal && win.page === "main" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 contentWidth: width
@@ -407,14 +415,14 @@ FloatingWindow {
             // ============ APPEARANCE ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "appearance" ? 1 : 0
+                opacity: win.reveal && win.page === "appearance" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "appearance" ? 1 : 0.92
+                scale: win.reveal && win.page === "appearance" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("appearance")
-                    y: win.page === "appearance" ? 0 : 10
+                    y: win.reveal && win.page === "appearance" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -530,14 +538,14 @@ FloatingWindow {
             // ============ ISLAND ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "island" ? 1 : 0
+                opacity: win.reveal && win.page === "island" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "island" ? 1 : 0.92
+                scale: win.reveal && win.page === "island" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("island")
-                    y: win.page === "island" ? 0 : 10
+                    y: win.reveal && win.page === "island" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -703,14 +711,14 @@ FloatingWindow {
 
             // ============ WAYBAR ============
             Flickable {
-                opacity: win.page === "waybar" ? 1 : 0
+                opacity: win.reveal && win.page === "waybar" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "waybar" ? 1 : 0.92
+                scale: win.reveal && win.page === "waybar" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("waybar")
-                    y: win.page === "waybar" ? 0 : 10
+                    y: win.reveal && win.page === "waybar" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -863,14 +871,14 @@ FloatingWindow {
             // ============ DOCK ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "dock" ? 1 : 0
+                opacity: win.reveal && win.page === "dock" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "dock" ? 1 : 0.92
+                scale: win.reveal && win.page === "dock" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("dock")
-                    y: win.page === "dock" ? 0 : 10
+                    y: win.reveal && win.page === "dock" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -1042,14 +1050,14 @@ FloatingWindow {
             // ============ NOTIFICATIONS ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "notifications" ? 1 : 0
+                opacity: win.reveal && win.page === "notifications" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "notifications" ? 1 : 0.92
+                scale: win.reveal && win.page === "notifications" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("notifications")
-                    y: win.page === "notifications" ? 0 : 10
+                    y: win.reveal && win.page === "notifications" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -1086,14 +1094,14 @@ FloatingWindow {
             // ============ SYSTEM ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "system" ? 1 : 0
+                opacity: win.reveal && win.page === "system" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "system" ? 1 : 0.92
+                scale: win.reveal && win.page === "system" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("system")
-                    y: win.page === "system" ? 0 : 10
+                    y: win.reveal && win.page === "system" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -1187,14 +1195,14 @@ FloatingWindow {
             // ============ KEYBINDS ============
             Flickable {
                 anchors.fill: parent
-                opacity: win.page === "keys" ? 1 : 0
+                opacity: win.reveal && win.page === "keys" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "keys" ? 1 : 0.92
+                scale: win.reveal && win.page === "keys" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("keys")
-                    y: win.page === "keys" ? 0 : 10
+                    y: win.reveal && win.page === "keys" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -1250,14 +1258,14 @@ FloatingWindow {
 
             // ============ ABOUT ============
             Flickable {
-                opacity: win.page === "about" ? 1 : 0
+                opacity: win.reveal && win.page === "about" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "about" ? 1 : 0.92
+                scale: win.reveal && win.page === "about" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("about")
-                    y: win.page === "about" ? 0 : 10
+                    y: win.reveal && win.page === "about" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
@@ -1293,7 +1301,7 @@ FloatingWindow {
 
                                 // Zoom in when the About page opens.
                                 scale: win.page === "about" ? 1 : 0.7
-                                opacity: win.page === "about" ? 1 : 0
+                                opacity: win.reveal && win.page === "about" ? 1 : 0
                                 Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutBack; easing.overshoot: 1.35 } }
                                 Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
@@ -1422,14 +1430,14 @@ FloatingWindow {
 
             // ============ WALLPAPER ============
             Flickable {
-                opacity: win.page === "wallpaper" ? 1 : 0
+                opacity: win.reveal && win.page === "wallpaper" ? 1 : 0
                 visible: opacity > 0
-                scale: win.page === "wallpaper" ? 1 : 0.92
+                scale: win.reveal && win.page === "wallpaper" ? 1 : 0.92
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
                     x: win.pageOffset("wallpaper")
-                    y: win.page === "wallpaper" ? 0 : 10
+                    y: win.reveal && win.page === "wallpaper" ? 0 : 10
                     Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
