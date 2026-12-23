@@ -42,7 +42,8 @@ NetworkManager and Bluetooth.
 | Core | `hyprland` `quickshell` `rofi` `kitty` `xdg-utils` `python` `fish` `xdg-desktop-portal-hyprland` |
 | Fonts | `ttf-jetbrains-mono-nerd` `noto-fonts` |
 | Themes / wallpaper / logout (AUR) | `matugen` `awww` `wlogout` (or `swww`/`hyprpaper`) |
-| Bar, lock, notifications, screenshots, clipboard | `waybar` `hyprlock` `hypridle` `mako` `grim` `slurp` `wl-clipboard` `cliphist` `brightnessctl` `playerctl` `curl` `fastfetch` |
+| Lock screen / idle | `hyprlock` `hypridle` |
+| Bar, notifications, screenshots, clipboard | `waybar` `mako` `grim` `slurp` `wl-clipboard` `cliphist` `brightnessctl` `playerctl` `curl` `fastfetch` |
 | Device picture | `imagemagick` (background removal; `rembg` or `ffmpeg` also work) |
 | Desktop services | `networkmanager` `bluez` `bluez-utils` `polkit-gnome` |
 | Rust tools | `rust` (or `rustup`) |

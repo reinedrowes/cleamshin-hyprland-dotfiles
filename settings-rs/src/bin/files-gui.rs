@@ -6,11 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x12, 0x97, 0xf0);
-const BG: egui::Color32 = egui::Color32::from_rgb(0x0b, 0x16, 0x26);
-const SURFACE: egui::Color32 = egui::Color32::from_rgb(0x12, 0x23, 0x3a);
-const FG: egui::Color32 = egui::Color32::from_rgb(0xe8, 0xf4, 0xff);
-const MUTED: egui::Color32 = egui::Color32::from_rgb(0x7f, 0xa5, 0xc9);
+const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x35, 0x84, 0xe4);
+const BG: egui::Color32 = egui::Color32::from_rgb(0x24, 0x24, 0x24);
+const SURFACE: egui::Color32 = egui::Color32::from_rgb(0x30, 0x30, 0x30);
+const CARD: egui::Color32 = egui::Color32::from_rgb(0x1e, 0x1e, 0x1e);
+const FG: egui::Color32 = egui::Color32::from_rgb(0xff, 0xff, 0xff);
+const MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x9a, 0x9a);
+const BORDER: egui::Color32 = egui::Color32::from_rgb(0x3d, 0x3d, 0x3d);
 
 enum Action {
     Open,
@@ -35,6 +37,82 @@ struct DesktopApp {
     name: String,
     exec: String,
     mime: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Icon {
+    Back,
+    Forward,
+    Up,
+    Undo,
+    Redo,
+    Refresh,
+    Search,
+    Grid,
+    List,
+    Split,
+    NewFolder,
+    Hidden,
+}
+
+#[derive(Clone)]
+enum UndoOp {
+    Rename { from: PathBuf, to: PathBuf },
+    Move { from: PathBuf, to: PathBuf },
+    Copy { source: PathBuf, created: PathBuf, is_link: bool },
+    CreateFolder { path: PathBuf },
+    Trash { original: PathBuf, trashed: PathBuf },
+}
+
+impl UndoOp {
+    fn undo(&self) {
+        match self {
+            UndoOp::Rename { from, to } => {
+                let _ = fs::rename(to, from);
+            }
+            UndoOp::Move { from, to } => FilesApp::move_back(to, from),
+            UndoOp::Copy { created, .. } => FilesApp::remove_any(created),
+            UndoOp::CreateFolder { path } => {
+                let _ = fs::remove_dir(path);
+            }
+            UndoOp::Trash { original, trashed } => {
+                if let Some(parent) = original.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::rename(trashed, original);
+            }
+        }
+    }
+
+    fn redo(&self) {
+        match self {
+            UndoOp::Rename { from, to } => {
+                let _ = fs::rename(from, to);
+            }
+            UndoOp::Move { from, to } => {
+                if let Some(parent) = to.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::rename(from, to);
+            }
+            UndoOp::Copy { source, created, is_link } => {
+                if *is_link {
+                    use std::os::unix::fs::symlink;
+                    let _ = symlink(source, created);
+                } else if source.is_dir() {
+                    let _ = FilesApp::copy_recursive(source, created);
+                } else {
+                    let _ = fs::copy(source, created);
+                }
+            }
+            UndoOp::CreateFolder { path } => {
+                let _ = fs::create_dir(path);
+            }
+            UndoOp::Trash { original, trashed } => {
+                let _ = fs::rename(original, trashed);
+            }
+        }
+    }
 }
 
 struct FilesApp {
@@ -63,36 +141,67 @@ struct FilesApp {
     pending_drop_pos: egui::Pos2,
     places: Vec<(String, PathBuf)>,
     drives: Vec<(String, PathBuf)>,
+    undo_stack: Vec<UndoOp>,
+    redo_stack: Vec<UndoOp>,
 }
 
 impl FilesApp {
     fn new(cc: &eframe::CreationContext<'_>, start: PathBuf) -> Self {
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = BG;
-        visuals.window_fill = SURFACE;
-        visuals.extreme_bg_color = SURFACE;
+        visuals.window_fill = CARD;
+        visuals.extreme_bg_color = egui::Color32::from_rgb(0x1a, 0x1a, 0x1a);
+        visuals.faint_bg_color = SURFACE;
         visuals.override_text_color = Some(FG);
+        visuals.window_stroke = egui::Stroke::new(1.0_f32, BORDER);
+        visuals.window_rounding = egui::Rounding::same(12.0);
+        visuals.menu_rounding = egui::Rounding::same(10.0);
         visuals.widgets.inactive.bg_fill = SURFACE;
-        visuals.widgets.inactive.weak_bg_fill = SURFACE;
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x1c, 0x33, 0x52);
-        visuals.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x1c, 0x33, 0x52);
+        visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+        visuals.widgets.hovered.bg_fill = BORDER;
+        visuals.widgets.hovered.weak_bg_fill = BORDER;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
         visuals.widgets.active.bg_fill = ACCENT;
         visuals.widgets.active.weak_bg_fill = ACCENT;
-        visuals.selection.bg_fill = ACCENT;
+        visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
+        visuals.selection.bg_fill = ACCENT.linear_multiply(0.55);
+        visuals.selection.stroke = egui::Stroke::new(1.0_f32, FG);
         visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
         visuals.widgets.hovered.rounding = egui::Rounding::same(8.0);
         visuals.widgets.active.rounding = egui::Rounding::same(8.0);
         cc.egui_ctx.set_visuals(visuals);
-        cc.egui_ctx.style_mut(|style| style.animation_time = 0.18);
+        cc.egui_ctx.style_mut(|style| {
+            style.animation_time = 0.16;
+            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            style.spacing.button_padding = egui::vec2(8.0, 4.0);
+            style.spacing.interact_size.y = 26.0;
+            style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(12.5));
+            style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(12.0));
+            style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(10.5));
+        });
 
-        // Use JetBrains Mono when available.
+        // Prefer the Nerd Font (it carries the icon glyphs), then the
+        // system's JetBrains Mono / Noto fallbacks.
         let mut fonts = egui::FontDefinitions::default();
-        if let Ok(data) = fs::read("/usr/share/fonts/TTF/JetBrainsMono-Regular.ttf") {
-            fonts.font_data.insert("jetbrains".to_owned(), egui::FontData::from_owned(data));
-            fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "jetbrains".to_owned());
-            fonts.families.entry(egui::FontFamily::Monospace).or_default().insert(0, "jetbrains".to_owned());
-            cc.egui_ctx.set_fonts(fonts);
+        if let Some(data) = Self::system_font(&[
+            "JetBrainsMono Nerd Font",
+            "JetBrains Mono",
+            "Noto Sans Mono",
+        ]) {
+            fonts.font_data.insert("cleamshin".to_owned(), egui::FontData::from_owned(data));
+            fonts
+                .families
+                .entry(egui::FontFamily::Proportional)
+                .or_default()
+                .push("cleamshin".to_owned());
+            fonts
+                .families
+                .entry(egui::FontFamily::Monospace)
+                .or_default()
+                .insert(0, "cleamshin".to_owned());
         }
+        cc.egui_ctx.set_fonts(fonts);
 
         let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into()));
         let mut places = vec![
@@ -134,6 +243,8 @@ impl FilesApp {
             pending_drop_pos: egui::Pos2::ZERO,
             places,
             drives: Vec::new(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         };
         app.refresh();
         app.refresh_pane2();
@@ -175,28 +286,30 @@ impl FilesApp {
 
     fn place_row(&mut self, ui: &mut egui::Ui, label: &str, path: &Path, selected: bool) {
         let (rect, resp) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 24.0),
+            egui::vec2(ui.available_width(), 30.0),
             egui::Sense::click(),
         );
         let painter = ui.painter();
         if selected {
-            painter.rect_filled(rect, egui::Rounding::same(6.0), ACCENT.linear_multiply(0.22));
+            painter.rect_filled(rect, egui::Rounding::same(8.0), ACCENT.linear_multiply(0.28));
         } else if resp.hovered() {
-            painter.rect_filled(rect, egui::Rounding::same(6.0), SURFACE);
+            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07));
         }
 
-        let icon = egui::Rect::from_center_size(
-            egui::pos2(rect.left() + 12.0, rect.center().y),
-            egui::vec2(14.0, 12.0),
+        painter.text(
+            egui::pos2(rect.left() + 15.0, rect.center().y),
+            egui::Align2::CENTER_CENTER,
+            Self::place_glyph(label),
+            egui::FontId::proportional(12.0),
+            if selected { ACCENT } else { MUTED },
         );
-        Self::draw_folder(painter, icon, if selected { ACCENT } else { MUTED });
 
         painter.text(
-            egui::pos2(rect.left() + 24.0, rect.center().y),
+            egui::pos2(rect.left() + 30.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            egui::FontId::proportional(11.0),
-            if selected { ACCENT } else { FG },
+            egui::FontId::proportional(12.0),
+            FG,
         );
 
         if resp.clicked() {
@@ -212,12 +325,12 @@ impl FilesApp {
 
     fn drive_row(&mut self, ui: &mut egui::Ui, label: &str, mount: &Path) {
         let (rect, resp) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 22.0),
+            egui::vec2(ui.available_width(), 26.0),
             egui::Sense::click(),
         );
         let painter = ui.painter();
         if resp.hovered() {
-            painter.rect_filled(rect, egui::Rounding::same(6.0), SURFACE);
+            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07));
         }
 
         // small drive icon
@@ -293,6 +406,29 @@ impl FilesApp {
 
     fn with_alpha(c: egui::Color32, a: f32) -> egui::Color32 {
         egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
+    }
+
+    // First font matching one of the fontconfig patterns.
+    fn system_font(patterns: &[&str]) -> Option<Vec<u8>> {
+        for pattern in patterns {
+            let Ok(out) = Command::new("fc-match")
+                .args(["-f", "%{file}", pattern])
+                .output()
+            else {
+                continue;
+            };
+            if !out.status.success() {
+                continue;
+            }
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if path.is_empty() {
+                continue;
+            }
+            if let Ok(data) = fs::read(path) {
+                return Some(data);
+            }
+        }
+        None
     }
 
     fn nav_alpha(&mut self, ctx: &egui::Context) -> f32 {
@@ -503,22 +639,20 @@ impl FilesApp {
         Some(target)
     }
 
-    fn copy_into(src: &Path, dst_dir: &Path) {
-        let Some(target) = Self::unique_target(src, dst_dir) else {
-            return;
-        };
-        if src.is_dir() {
-            let _ = Self::copy_recursive(src, &target);
+    fn copy_into(src: &Path, dst_dir: &Path) -> Option<PathBuf> {
+        let target = Self::unique_target(src, dst_dir)?;
+        let ok = if src.is_dir() {
+            Self::copy_recursive(src, &target).is_ok()
         } else {
-            let _ = fs::copy(src, &target);
-        }
+            fs::copy(src, &target).is_ok()
+        };
+        ok.then_some(target)
     }
 
-    fn link_into(src: &Path, dst_dir: &Path) {
+    fn link_into(src: &Path, dst_dir: &Path) -> Option<PathBuf> {
         use std::os::unix::fs::symlink;
-        if let Some(target) = Self::unique_target(src, dst_dir) {
-            let _ = symlink(src, target);
-        }
+        let target = Self::unique_target(src, dst_dir)?;
+        symlink(src, &target).ok().map(|_| target)
     }
 
     fn request_drop(&mut self, src: PathBuf, dst: PathBuf, ctx: &egui::Context) {
@@ -554,9 +688,12 @@ impl FilesApp {
         self.pane2_entries = list;
     }
 
-    fn move_path(src: &Path, dst_dir: &Path) -> std::io::Result<()> {
+    fn move_path(src: &Path, dst_dir: &Path) -> std::io::Result<PathBuf> {
         let Some(name) = src.file_name() else {
-            return Ok(());
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "no file name",
+            ));
         };
         let mut target = dst_dir.join(name);
         let mut n = 2;
@@ -567,7 +704,7 @@ impl FilesApp {
             n += 1;
         }
         if fs::rename(src, &target).is_ok() {
-            return Ok(());
+            return Ok(target);
         }
         // Cross-device: copy then remove.
         if src.is_dir() {
@@ -577,7 +714,7 @@ impl FilesApp {
             fs::copy(src, &target)?;
             fs::remove_file(src)?;
         }
-        Ok(())
+        Ok(target)
     }
 
     fn copy_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -614,18 +751,91 @@ impl FilesApp {
         }
     }
 
-    fn trash(path: &Path) {
-        let ok = Command::new("gio")
-            .arg("trash")
-            .arg(path)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !ok {
-            if path.is_dir() {
-                let _ = fs::remove_dir_all(path);
-            } else {
+    fn remove_any(path: &Path) {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() || meta.is_file() => {
                 let _ = fs::remove_file(path);
+            }
+            Ok(meta) if meta.is_dir() => {
+                let _ = fs::remove_dir_all(path);
+            }
+            _ => {}
+        }
+    }
+
+    fn move_back(from: &Path, to: &Path) {
+        if fs::rename(from, to).is_ok() {
+            return;
+        }
+        if from.is_dir() {
+            let _ = Self::copy_recursive(from, to);
+            let _ = fs::remove_dir_all(from);
+        } else {
+            let _ = fs::copy(from, to);
+            let _ = fs::remove_file(from);
+        }
+    }
+
+    // Moves the path into the XDG trash and returns the trashed location.
+    fn trash(path: &Path) -> Option<PathBuf> {
+        let data = std::env::var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")
+            });
+        let files = data.join("Trash/files");
+        let info = data.join("Trash/info");
+        fs::create_dir_all(&files).ok()?;
+        fs::create_dir_all(&info).ok()?;
+
+        let target = Self::unique_target(path, &files)?;
+        if fs::rename(path, &target).is_err() {
+            if path.is_dir() {
+                Self::copy_recursive(path, &target).ok()?;
+                fs::remove_dir_all(path).ok()?;
+            } else {
+                fs::copy(path, &target).ok()?;
+                fs::remove_file(path).ok()?;
+            }
+        }
+
+        let name = target.file_name()?.to_string_lossy().to_string();
+        let date = Command::new("date")
+            .arg("+%Y-%m-%dT%H:%M:%S")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        let _ = fs::write(
+            info.join(format!("{name}.trashinfo")),
+            format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", path.display()),
+        );
+        Some(target)
+    }
+
+    fn record(&mut self, op: UndoOp) {
+        self.undo_stack.push(op);
+        self.redo_stack.clear();
+    }
+
+    fn undo(&mut self) {
+        if let Some(op) = self.undo_stack.pop() {
+            op.undo();
+            self.redo_stack.push(op);
+            self.refresh();
+            if self.split {
+                self.refresh_pane2();
+            }
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(op) = self.redo_stack.pop() {
+            op.redo();
+            self.undo_stack.push(op);
+            self.refresh();
+            if self.split {
+                self.refresh_pane2();
             }
         }
     }
@@ -637,6 +847,45 @@ impl FilesApp {
         let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
         out.push('…');
         out
+    }
+
+    fn place_glyph(label: &str) -> &'static str {
+        match label {
+            "Home" => "\u{f015}",
+            "Desktop" => "\u{f108}",
+            "Documents" => "\u{f02d}",
+            "Downloads" => "\u{f019}",
+            "Pictures" => "\u{f03e}",
+            "Music" => "\u{f001}",
+            "Videos" => "\u{f03d}",
+            "Root" => "\u{f0a0}",
+            "Cleamshin" => "\u{f120}",
+            _ => "\u{f07b}",
+        }
+    }
+
+    fn file_type_color(path: &Path) -> egui::Color32 {
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match ext.as_str() {
+            "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "bmp" => {
+                egui::Color32::from_rgb(0xd9, 0x8a, 0xb0)
+            }
+            "mp3" | "flac" | "wav" | "ogg" | "m4a" | "opus" => {
+                egui::Color32::from_rgb(0xb4, 0x8e, 0xe0)
+            }
+            "mp4" | "mkv" | "webm" | "mov" | "avi" => egui::Color32::from_rgb(0xe0, 0x6c, 0x75),
+            "zip" | "tar" | "gz" | "xz" | "zst" | "7z" | "rar" => {
+                egui::Color32::from_rgb(0xf2, 0xa6, 0x5c)
+            }
+            "rs" | "py" | "js" | "ts" | "c" | "h" | "cpp" | "sh" | "lua" | "qml" | "go" => {
+                egui::Color32::from_rgb(0x8f, 0xd1, 0x8a)
+            }
+            "pdf" => egui::Color32::from_rgb(0xe0, 0x6c, 0x75),
+            _ => MUTED,
+        }
     }
 
     fn draw_folder(p: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
@@ -676,6 +925,187 @@ impl FilesApp {
         }
     }
 
+    fn draw_icon(p: &egui::Painter, rect: egui::Rect, icon: Icon, color: egui::Color32) {
+        let c = rect.center();
+        let r = rect.width().min(rect.height()) * 0.5;
+        let stroke = egui::Stroke::new(1.6_f32, color);
+
+        match icon {
+            Icon::Back | Icon::Forward => {
+                let dir = if matches!(icon, Icon::Back) { -1.0 } else { 1.0 };
+                p.add(egui::Shape::line(
+                    vec![
+                        c + egui::vec2(-0.28 * r * dir, -0.45 * r),
+                        c + egui::vec2(0.24 * r * dir, 0.0),
+                        c + egui::vec2(-0.28 * r * dir, 0.45 * r),
+                    ],
+                    stroke,
+                ));
+            }
+            Icon::Up => {
+                p.add(egui::Shape::line(
+                    vec![
+                        c + egui::vec2(-0.45 * r, 0.28 * r),
+                        c + egui::vec2(0.0, -0.24 * r),
+                        c + egui::vec2(0.45 * r, 0.28 * r),
+                    ],
+                    stroke,
+                ));
+            }
+            Icon::Undo | Icon::Redo => {
+                let dir = if matches!(icon, Icon::Undo) { -1.0 } else { 1.0 };
+                let radius = r * 0.52;
+                let pts: Vec<egui::Pos2> = (0..=20)
+                    .map(|i| {
+                        let a = std::f32::consts::PI * (i as f32 / 20.0);
+                        c + egui::vec2(
+                            a.cos() * radius * dir,
+                            -a.sin() * radius * 0.8 + 0.08 * r,
+                        )
+                    })
+                    .collect();
+                let tip = pts[0];
+                p.add(egui::Shape::line(pts, stroke));
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        tip + egui::vec2(0.0, 0.3 * r),
+                        tip + egui::vec2(-0.22 * r, -0.12 * r),
+                        tip + egui::vec2(0.22 * r, -0.12 * r),
+                    ],
+                    color,
+                    egui::Stroke::NONE,
+                ));
+            }
+            Icon::Refresh => {
+                let radius = r * 0.55;
+                let start = -0.6_f32;
+                let sweep = std::f32::consts::TAU * 0.78;
+                let pts: Vec<egui::Pos2> = (0..=28)
+                    .map(|i| {
+                        let a = start + sweep * (i as f32 / 28.0);
+                        c + egui::vec2(a.cos(), a.sin()) * radius
+                    })
+                    .collect();
+                let tip = pts[0];
+                p.add(egui::Shape::line(pts, stroke));
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        tip + egui::vec2(0.04 * r, -0.4 * r),
+                        tip + egui::vec2(0.42 * r, 0.06 * r),
+                        tip + egui::vec2(-0.28 * r, 0.14 * r),
+                    ],
+                    color,
+                    egui::Stroke::NONE,
+                ));
+            }
+            Icon::Search => {
+                p.circle_stroke(c + egui::vec2(-0.12 * r, -0.12 * r), 0.42 * r, stroke);
+                p.line_segment(
+                    [
+                        c + egui::vec2(0.18 * r, 0.18 * r),
+                        c + egui::vec2(0.55 * r, 0.55 * r),
+                    ],
+                    stroke,
+                );
+            }
+            Icon::Grid => {
+                let s = r * 0.34;
+                for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                    let center = c + egui::vec2(dx * s * 0.95, dy * s * 0.95);
+                    p.rect_filled(
+                        egui::Rect::from_center_size(center, egui::vec2(s, s)),
+                        egui::Rounding::same(1.5),
+                        color,
+                    );
+                }
+            }
+            Icon::List => {
+                let half = 0.45;
+                for i in -1..=1 {
+                    let y = c.y + i as f32 * r * 0.36;
+                    p.line_segment(
+                        [egui::pos2(c.x - half * r, y), egui::pos2(c.x + half * r, y)],
+                        stroke,
+                    );
+                }
+            }
+            Icon::Split => {
+                let box_rect =
+                    egui::Rect::from_center_size(c, egui::vec2(r * 1.1, r * 0.95));
+                p.rect_stroke(box_rect, egui::Rounding::same(2.5), stroke);
+                p.line_segment(
+                    [egui::pos2(c.x, box_rect.top()), egui::pos2(c.x, box_rect.bottom())],
+                    stroke,
+                );
+            }
+            Icon::NewFolder => {
+                let folder = egui::Rect::from_center_size(
+                    c + egui::vec2(-0.1 * r, 0.02 * r),
+                    egui::vec2(r * 0.95, r * 0.75),
+                );
+                Self::draw_folder(p, folder, color);
+                let plus = c + egui::vec2(0.45 * r, 0.38 * r);
+                p.line_segment(
+                    [
+                        plus + egui::vec2(-0.22 * r, 0.0),
+                        plus + egui::vec2(0.22 * r, 0.0),
+                    ],
+                    stroke,
+                );
+                p.line_segment(
+                    [
+                        plus + egui::vec2(0.0, -0.22 * r),
+                        plus + egui::vec2(0.0, 0.22 * r),
+                    ],
+                    stroke,
+                );
+            }
+            Icon::Hidden => {
+                p.add(egui::Shape::closed_line(
+                    vec![
+                        c + egui::vec2(-0.6 * r, 0.0),
+                        c + egui::vec2(0.0, -0.4 * r),
+                        c + egui::vec2(0.6 * r, 0.0),
+                        c + egui::vec2(0.0, 0.4 * r),
+                    ],
+                    stroke,
+                ));
+                p.circle_filled(c, 0.15 * r, color);
+            }
+        }
+    }
+
+    fn icon_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str, active: bool) -> bool {
+        Self::icon_button_state(ui, icon, tooltip, active, true)
+    }
+
+    fn icon_button_state(
+        ui: &mut egui::Ui,
+        icon: Icon,
+        tooltip: &str,
+        active: bool,
+        enabled: bool,
+    ) -> bool {
+        let (rect, resp) =
+            ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+        if active {
+            ui.painter()
+                .rect_filled(rect, egui::Rounding::same(7.0), ACCENT.linear_multiply(0.45));
+        } else if resp.hovered() && enabled {
+            ui.painter()
+                .rect_filled(rect, egui::Rounding::same(7.0), BORDER);
+        }
+        let color = if !enabled {
+            Self::with_alpha(MUTED, 0.4)
+        } else if active || resp.hovered() {
+            FG
+        } else {
+            MUTED
+        };
+        Self::draw_icon(ui.painter(), rect.shrink(6.0), icon, color);
+        resp.on_hover_text(tooltip).clicked() && enabled
+    }
+
     fn apply_action(&mut self, action: Action, index: usize) {
         let Some(entry) = self.entries.get(index) else {
             return;
@@ -696,7 +1126,9 @@ impl FilesApp {
                 self.rename_text = name;
             }
             Action::Trash => {
-                Self::trash(&path);
+                if let Some(trashed) = Self::trash(&path) {
+                    self.record(UndoOp::Trash { original: path, trashed });
+                }
                 self.refresh();
             }
             Action::Properties => self.properties_target = Some(path),
@@ -735,9 +1167,11 @@ impl FilesApp {
             n += 1;
         }
         if src.is_dir() {
-            let _ = Self::copy_recursive(&src, &dst);
-        } else {
-            let _ = fs::copy(&src, &dst);
+            if Self::copy_recursive(&src, &dst).is_ok() {
+                self.record(UndoOp::Copy { source: src, created: dst, is_link: false });
+            }
+        } else if fs::copy(&src, &dst).is_ok() {
+            self.record(UndoOp::Copy { source: src, created: dst, is_link: false });
         }
         self.refresh();
     }
@@ -745,18 +1179,16 @@ impl FilesApp {
     fn second_pane(&mut self, ui: &mut egui::Ui) {
         // Path header doubles as the drop target for the whole pane.
         let header = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 26.0),
+            egui::vec2(ui.available_width(), 30.0),
             egui::Sense::click(),
         );
         let painter = ui.painter();
-        if header.1.hovered() {
-            painter.rect_filled(header.0, egui::Rounding::same(6.0), SURFACE);
-        }
+        painter.rect_filled(header.0, egui::Rounding::same(8.0), CARD);
         painter.text(
-            header.0.left_center() + egui::vec2(8.0, 0.0),
+            header.0.left_center() + egui::vec2(10.0, 0.0),
             egui::Align2::LEFT_CENTER,
             self.pane2_dir.display().to_string(),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(11.0),
             MUTED,
         );
         if header.1.double_clicked() {
@@ -771,13 +1203,13 @@ impl FilesApp {
             }
         }
 
-        ui.separator();
+        ui.add_space(4.0);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             let entries = self.pane2_entries.clone();
             for entry in entries.iter() {
                 let (rect, resp) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), 22.0),
+                    egui::vec2(ui.available_width(), 28.0),
                     egui::Sense::click_and_drag(),
                 );
 
@@ -786,18 +1218,37 @@ impl FilesApp {
                 }
 
                 if resp.hovered() {
-                    ui.painter().rect_filled(rect, egui::Rounding::same(6.0), SURFACE);
+                    ui.painter().rect_filled(
+                        rect,
+                        egui::Rounding::same(8.0),
+                        Self::with_alpha(FG, 0.07),
+                    );
                 }
+
+                let icon_rect = egui::Rect::from_center_size(
+                    egui::pos2(rect.left() + 15.0, rect.center().y),
+                    egui::vec2(14.0, 12.0),
+                );
+                if entry.is_dir {
+                    Self::draw_folder(ui.painter(), icon_rect, ACCENT);
+                } else {
+                    Self::draw_file(
+                        ui.painter(),
+                        icon_rect,
+                        Self::file_type_color(&entry.path),
+                    );
+                }
+
                 ui.painter().text(
-                    rect.left_center() + egui::vec2(8.0, 0.0),
+                    rect.left_center() + egui::vec2(30.0, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    format!("{}{}", entry.name, if entry.is_dir { "/" } else { "" }),
-                    egui::FontId::proportional(11.0),
-                    if entry.is_dir { ACCENT } else { FG },
+                    &entry.name,
+                    egui::FontId::proportional(11.5),
+                    FG,
                 );
 
                 if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                    ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0_f32, ACCENT));
+                    ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, ACCENT));
                     if ui.input(|i| i.pointer.any_released()) {
                         if let Some(src) = self.dragging.take() {
                             self.request_drop(src, entry.path.clone(), ui.ctx());
@@ -819,8 +1270,8 @@ impl FilesApp {
 
     fn grid_view(&mut self, ui: &mut egui::Ui, nav_alpha: f32) {
         let entries = self.entries.clone();
-        let tile_w = 96.0;
-        let tile_h = 86.0;
+        let tile_w = 104.0;
+        let tile_h = 96.0;
         let spacing = 6.0;
         let avail = ui.available_width();
         let cols = (((avail + spacing) / (tile_w + spacing)).floor() as usize).max(1);
@@ -857,31 +1308,38 @@ impl FilesApp {
 
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            painter.rect_filled(rect, egui::Rounding::same(10.0), Self::with_alpha(ACCENT, 0.28 * sel_t));
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(ACCENT, 0.9 * sel_t));
                         }
-                        if hover_t > 0.01 {
-                            painter.rect_filled(rect, egui::Rounding::same(10.0), Self::with_alpha(SURFACE, 0.9 * hover_t));
+                        if hover_t > 0.01 && sel_t < 0.5 {
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(FG, 0.07 * hover_t));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(2.0_f32, ACCENT));
+                            painter.rect_stroke(rect, egui::Rounding::same(12.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
-                            egui::pos2(rect.center().x, rect.top() + 32.0),
-                            egui::vec2(44.0, 36.0),
+                            egui::pos2(rect.center().x, rect.top() + 34.0),
+                            egui::vec2(46.0, 40.0),
                         );
-                        if entry.is_dir {
-                            Self::draw_folder(painter, icon_rect, ACCENT);
+                        let icon_color = if sel_t > 0.5 {
+                            FG
+                        } else if entry.is_dir {
+                            ACCENT
                         } else {
-                            Self::draw_file(painter, icon_rect, MUTED);
+                            Self::file_type_color(&entry.path)
+                        };
+                        if entry.is_dir {
+                            Self::draw_folder(painter, icon_rect, icon_color);
+                        } else {
+                            Self::draw_file(painter, icon_rect, icon_color);
                         }
 
                         painter.text(
-                            egui::pos2(rect.center().x, rect.bottom() - 13.0),
+                            egui::pos2(rect.center().x, rect.bottom() - 16.0),
                             egui::Align2::CENTER_CENTER,
-                            Self::truncate(&entry.name, 13),
-                            egui::FontId::proportional(10.0),
-                            if entry.is_dir { ACCENT } else { FG },
+                            Self::truncate(&entry.name, 14),
+                            egui::FontId::proportional(10.5),
+                            FG,
                         );
 
                         resp.context_menu(|ui| {
@@ -1003,6 +1461,27 @@ impl eframe::App for FilesApp {
             self.go_up();
         }
 
+        let undo_key = ctx.input(|i| {
+            i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Z)
+        });
+        let redo_key = ctx.input(|i| {
+            i.modifiers.command
+                && ((i.modifiers.shift && i.key_pressed(egui::Key::Z))
+                    || i.key_pressed(egui::Key::Y))
+        });
+        if undo_key && !typing {
+            self.undo();
+        }
+        if redo_key && !typing {
+            self.redo();
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::F5)) {
+            self.refresh();
+            if self.split {
+                self.refresh_pane2();
+            }
+        }
+
         let (copy_key, paste_key, f2, del) = ctx.input(|i| {
             (
                 i.modifiers.command && i.key_pressed(egui::Key::C),
@@ -1026,9 +1505,17 @@ impl eframe::App for FilesApp {
             }
         }
         if del && !typing {
-            if let Some(entry) = self.selected.and_then(|i| self.entries.get(i)) {
-                let path = entry.path.clone();
-                Self::trash(&path);
+            let target = self
+                .selected
+                .and_then(|i| self.entries.get(i))
+                .map(|e| e.path.clone());
+            if let Some(path) = target {
+                if let Some(trashed) = Self::trash(&path) {
+                    self.record(UndoOp::Trash {
+                        original: path,
+                        trashed,
+                    });
+                }
                 self.refresh();
             }
         }
@@ -1072,7 +1559,13 @@ impl eframe::App for FilesApp {
                         if ui.button("Rename").clicked() {
                             let trimmed = self.rename_text.trim().to_string();
                             if !trimmed.is_empty() {
-                                let _ = fs::rename(&target, target.with_file_name(trimmed));
+                                let to = target.with_file_name(&trimmed);
+                                if fs::rename(&target, &to).is_ok() {
+                                    self.record(UndoOp::Rename {
+                                        from: target.clone(),
+                                        to,
+                                    });
+                                }
                             }
                             self.rename_target = None;
                             self.refresh();
@@ -1088,22 +1581,48 @@ impl eframe::App for FilesApp {
         }
 
         // Toolbar
+        // Header bar (GNOME style)
         egui::TopBottomPanel::top("toolbar")
-            .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(8.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(SURFACE)
+                    .inner_margin(egui::Margin::symmetric(10.0, 8.0)),
+            )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("←").on_hover_text("Back").clicked() {
+                    if Self::icon_button(ui, Icon::Back, "Back", false) {
                         self.go_back();
                     }
-                    if ui.button("→").on_hover_text("Forward").clicked() {
+                    if Self::icon_button(ui, Icon::Forward, "Forward", false) {
                         self.go_forward();
                     }
-                    if ui.button("↑").on_hover_text("Up").clicked() {
+                    if Self::icon_button(ui, Icon::Up, "Up", false) {
                         self.go_up();
                     }
-                    ui.separator();
 
-                    // Breadcrumb
+                    ui.add_space(4.0);
+                    if Self::icon_button_state(
+                        ui,
+                        Icon::Undo,
+                        "Undo (Ctrl+Z)",
+                        false,
+                        !self.undo_stack.is_empty(),
+                    ) {
+                        self.undo();
+                    }
+                    if Self::icon_button_state(
+                        ui,
+                        Icon::Redo,
+                        "Redo (Ctrl+Shift+Z)",
+                        false,
+                        !self.redo_stack.is_empty(),
+                    ) {
+                        self.redo();
+                    }
+
+                    ui.add_space(6.0);
+
+                    // Breadcrumb / path bar
                     let crumbs: Vec<(String, PathBuf)> = {
                         let mut path = PathBuf::from("/");
                         self.dir
@@ -1115,106 +1634,188 @@ impl eframe::App for FilesApp {
                             })
                             .collect()
                     };
-                    if self.path_editing {
-                        let resp = ui.add(
-                            egui::TextEdit::singleline(&mut self.path_input)
-                                .desired_width(420.0)
-                                .hint_text("/path/to/directory"),
-                        );
-                        if self.path_focus_pending {
-                            resp.request_focus();
-                            self.path_focus_pending = false;
-                        }
-                        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            let path = PathBuf::from(self.path_input.trim());
-                            if path.is_dir() {
-                                self.navigate(path);
-                            }
-                            self.path_editing = false;
-                        }
-                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                            self.path_editing = false;
-                            self.path_input = self.dir.display().to_string();
-                        }
-                    } else {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("/").color(MUTED));
-                            for (label, path) in crumbs {
-                                if ui
-                                    .add(egui::Button::new(egui::RichText::new(label).color(FG)).frame(false))
-                                    .clicked()
-                                {
-                                    self.navigate(path);
+                    let bar_width = (ui.available_width() - 320.0).max(160.0);
+                    egui::Frame::none()
+                        .fill(CARD)
+                        .rounding(egui::Rounding::same(8.0))
+                        .inner_margin(egui::Margin::symmetric(10.0, 3.0))
+                        .show(ui, |ui| {
+                            ui.set_width(bar_width);
+                            ui.horizontal(|ui| {
+                                if self.path_editing {
+                                    let resp = ui.add(
+                                        egui::TextEdit::singleline(&mut self.path_input)
+                                            .frame(false)
+                                            .desired_width(f32::INFINITY)
+                                            .hint_text("/path/to/directory"),
+                                    );
+                                    if self.path_focus_pending {
+                                        resp.request_focus();
+                                        self.path_focus_pending = false;
+                                    }
+                                    if resp.lost_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    {
+                                        let path = PathBuf::from(self.path_input.trim());
+                                        if path.is_dir() {
+                                            self.navigate(path);
+                                        }
+                                        self.path_editing = false;
+                                    }
+                                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        self.path_editing = false;
+                                        self.path_input = self.dir.display().to_string();
+                                    }
+                                } else {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("\u{f015}")
+                                                    .color(MUTED)
+                                                    .size(12.0),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Home")
+                                        .clicked()
+                                    {
+                                        if let Some((_, home)) = self.places.first() {
+                                            let home = home.clone();
+                                            self.navigate(home);
+                                        }
+                                    }
+                                    for (label, path) in crumbs {
+                                        ui.label(egui::RichText::new("/").color(MUTED));
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    egui::RichText::new(label).color(FG),
+                                                )
+                                                .frame(false),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.navigate(path);
+                                        }
+                                    }
+                                    ui.add_space(4.0);
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("\u{f044}")
+                                                    .color(MUTED)
+                                                    .size(11.0),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Edit path (Ctrl+L)")
+                                        .clicked()
+                                    {
+                                        self.path_editing = true;
+                                        self.path_input = self.dir.display().to_string();
+                                        self.path_focus_pending = true;
+                                    }
                                 }
-                                ui.label(egui::RichText::new("/").color(MUTED));
-                            }
-                            if ui.small_button("edit").clicked() {
-                                self.path_editing = true;
-                                self.path_input = self.dir.display().to_string();
-                                self.path_focus_pending = true;
-                            }
+                            });
                         });
-                    }
 
-                    ui.separator();
-                    let search = ui.add(
-                        egui::TextEdit::singleline(&mut self.filter)
-                            .hint_text("Search")
-                            .desired_width(130.0),
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if Self::icon_button(ui, Icon::Refresh, "Refresh (F5)", false) {
+                                self.refresh();
+                                if self.split {
+                                    self.refresh_pane2();
+                                }
+                            }
+                            if Self::icon_button(
+                                ui,
+                                Icon::Hidden,
+                                "Show hidden files",
+                                self.show_hidden,
+                            ) {
+                                self.show_hidden = !self.show_hidden;
+                                self.refresh();
+                            }
+                            if Self::icon_button(ui, Icon::NewFolder, "New folder", false) {
+                                let mut name = String::from("New Folder");
+                                let mut n = 2;
+                                while self.dir.join(&name).exists() {
+                                    name = format!("New Folder ({n})");
+                                    n += 1;
+                                }
+                                let path = self.dir.join(&name);
+                                if fs::create_dir(&path).is_ok() {
+                                    self.record(UndoOp::CreateFolder { path });
+                                }
+                                self.refresh();
+                            }
+                            if Self::icon_button(ui, Icon::Split, "Split view", self.split) {
+                                self.split = !self.split;
+                                if self.split {
+                                    self.refresh_pane2();
+                                }
+                            }
+                            if Self::icon_button(
+                                ui,
+                                if self.grid { Icon::List } else { Icon::Grid },
+                                if self.grid { "List view" } else { "Grid view" },
+                                false,
+                            ) {
+                                self.grid = !self.grid;
+                            }
+
+                            let mut search_changed = false;
+                            egui::Frame::none()
+                                .fill(CARD)
+                                .rounding(egui::Rounding::same(8.0))
+                                .inner_margin(egui::Margin::symmetric(8.0, 3.0))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            egui::vec2(14.0, 14.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        Self::draw_icon(
+                                            ui.painter(),
+                                            rect,
+                                            Icon::Search,
+                                            MUTED,
+                                        );
+                                        let resp = ui.add(
+                                            egui::TextEdit::singleline(&mut self.filter)
+                                                .frame(false)
+                                                .hint_text("Search")
+                                                .desired_width(110.0),
+                                        );
+                                        search_changed = resp.changed();
+                                    });
+                                });
+                            if search_changed {
+                                self.apply_filter();
+                            }
+                        },
                     );
-                    if search.changed() {
-                        self.apply_filter();
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = if self.show_hidden { "Hidden: on" } else { "Hidden: off" };
-                        if ui.button(label).clicked() {
-                            self.show_hidden = !self.show_hidden;
-                            self.refresh();
-                        }
-                        if ui.button("⟳").on_hover_text("Refresh").clicked() {
-                            self.refresh();
-                        }
-                        if ui.button(if self.grid { "List" } else { "Grid" }).clicked() {
-                            self.grid = !self.grid;
-                        }
-                        if ui.button(if self.split { "Single" } else { "Split" }).clicked() {
-                            self.split = !self.split;
-                            if self.split {
-                                self.refresh_pane2();
-                            }
-                        }
-                        if ui.button("New folder").clicked() {
-                            let mut name = String::from("New Folder");
-                            let mut n = 2;
-                            while self.dir.join(&name).exists() {
-                                name = format!("New Folder ({n})");
-                                n += 1;
-                            }
-                            let _ = fs::create_dir(self.dir.join(&name));
-                            self.refresh();
-                        }
-                    });
                 });
             });
 
         // Places sidebar
         egui::SidePanel::left("places")
             .resizable(true)
-            .default_width(180.0)
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(8.0)))
+            .default_width(200.0)
+            .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
             .show(ctx, |ui| {
-                ui.label(egui::RichText::new("PLACES").color(MUTED).size(11.0));
-                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Places").color(MUTED).size(11.0));
+                ui.add_space(6.0);
                 let places = self.places.clone();
                 for (name, path) in places {
                     let selected = self.dir == path;
                     self.place_row(ui, &name, &path, selected);
                 }
 
-                ui.add_space(10.0);
-                ui.label(egui::RichText::new("DRIVES").color(MUTED).size(11.0));
-                ui.add_space(4.0);
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new("Drives").color(MUTED).size(11.0));
+                ui.add_space(6.0);
                 let drives = self.drives.clone();
                 for (label, mount) in drives {
                     self.drive_row(ui, &label, &mount);
@@ -1223,21 +1824,37 @@ impl eframe::App for FilesApp {
 
         // Status bar
         egui::TopBottomPanel::bottom("status")
-            .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(6.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(SURFACE)
+                    .inner_margin(egui::Margin::symmetric(12.0, 4.0)),
+            )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let chosen = self.selected.and_then(|i| self.entries.get(i));
                     match chosen {
                         Some(e) => {
-                            ui.label(egui::RichText::new(&e.name).color(FG));
-                            ui.label(egui::RichText::new(FilesApp::size_text(e.size)).color(MUTED));
+                            ui.label(egui::RichText::new(&e.name).color(FG).size(10.5));
+                            ui.label(
+                                egui::RichText::new(FilesApp::size_text(e.size))
+                                    .color(MUTED)
+                                    .size(10.5),
+                            );
                         }
                         None => {
-                            ui.label(egui::RichText::new(format!("{} items", self.entries.len())).color(MUTED));
+                            ui.label(
+                                egui::RichText::new(format!("{} items", self.entries.len()))
+                                    .color(MUTED)
+                                    .size(10.5),
+                            );
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(self.dir.display().to_string()).color(MUTED).size(10.0));
+                        ui.label(
+                            egui::RichText::new(self.dir.display().to_string())
+                                .color(MUTED)
+                                .size(10.0),
+                        );
                     });
                 });
             });
@@ -1246,7 +1863,7 @@ impl eframe::App for FilesApp {
             egui::SidePanel::right("split-pane")
                 .resizable(true)
                 .default_width(320.0)
-                .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(6.0)))
+                .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
                 .show(ctx, |ui| {
                     self.second_pane(ui);
                 });
@@ -1254,7 +1871,7 @@ impl eframe::App for FilesApp {
 
         // File list
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(6.0)))
+            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(8.0)))
             .show(ctx, |ui| {
                 if self.grid {
                     self.grid_view(ui, nav_alpha);
@@ -1265,13 +1882,12 @@ impl eframe::App for FilesApp {
                     let entries = self.entries.clone();
                     let mut ctx_action: Option<(Action, usize)> = None;
                     for (i, entry) in entries.iter().enumerate() {
-                        let name_color = if entry.is_dir { ACCENT } else { FG };
                         let suffix = if entry.is_dir { "/" } else { "" };
                         let text = format!("{}{}", entry.name, suffix);
                         let size = if entry.is_dir { String::new() } else { FilesApp::size_text(entry.size) };
 
                         let (rect, resp) = ui.allocate_exact_size(
-                            egui::vec2(width, 22.0),
+                            egui::vec2(width, 30.0),
                             egui::Sense::click_and_drag(),
                         );
 
@@ -1289,27 +1905,45 @@ impl eframe::App for FilesApp {
                         let sel_t = ui.ctx().animate_bool(ui.id().with(("s", i)), self.selected == Some(i));
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            ui.painter().rect_filled(rect, egui::Rounding::same(6.0), Self::with_alpha(ACCENT, 0.25 * sel_t));
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(ACCENT, 0.9 * sel_t));
                         }
-                        if hover_t > 0.01 {
-                            ui.painter().rect_filled(rect, egui::Rounding::same(6.0), Self::with_alpha(SURFACE, 0.9 * hover_t));
+                        if hover_t > 0.01 && sel_t < 0.5 {
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07 * hover_t));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0_f32, ACCENT));
+                            ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
+
+                        let icon_rect = egui::Rect::from_center_size(
+                            egui::pos2(rect.left() + 16.0, rect.center().y),
+                            egui::vec2(15.0, 13.0),
+                        );
+                        let icon_color = if sel_t > 0.5 {
+                            FG
+                        } else if entry.is_dir {
+                            ACCENT
+                        } else {
+                            Self::file_type_color(&entry.path)
+                        };
+                        if entry.is_dir {
+                            Self::draw_folder(ui.painter(), icon_rect, icon_color);
+                        } else {
+                            Self::draw_file(ui.painter(), icon_rect, icon_color);
+                        }
+
                         ui.painter().text(
-                            rect.left_center() + egui::vec2(8.0, 0.0),
+                            rect.left_center() + egui::vec2(34.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             &text,
-                            egui::FontId::proportional(13.0),
-                            name_color,
+                            egui::FontId::proportional(12.5),
+                            FG,
                         );
                         ui.painter().text(
-                            rect.right_center() - egui::vec2(8.0, 0.0),
+                            rect.right_center() - egui::vec2(10.0, 0.0),
                             egui::Align2::RIGHT_CENTER,
                             size,
                             egui::FontId::proportional(11.0),
-                            MUTED,
+                            if sel_t > 0.5 { Self::with_alpha(FG, 0.8) } else { MUTED },
                         );
 
                         resp.context_menu(|ui| {
@@ -1384,6 +2018,7 @@ impl eframe::App for FilesApp {
         if let Some((src, dst)) = self.pending_drop.clone() {
             let pos = self.pending_drop_pos;
             let mut close = false;
+            let mut undo_op: Option<UndoOp> = None;
             egui::Area::new(egui::Id::new("drop-menu"))
                 .fixed_pos(pos)
                 .order(egui::Order::Foreground)
@@ -1405,15 +2040,32 @@ impl eframe::App for FilesApp {
                         );
                         ui.separator();
                         if ui.button("Move here").clicked() {
-                            let _ = Self::move_path(&src, &dst);
+                            if let Ok(target) = Self::move_path(&src, &dst) {
+                                undo_op = Some(UndoOp::Move {
+                                    from: src.clone(),
+                                    to: target,
+                                });
+                            }
                             close = true;
                         }
                         if ui.button("Copy here").clicked() {
-                            Self::copy_into(&src, &dst);
+                            if let Some(created) = Self::copy_into(&src, &dst) {
+                                undo_op = Some(UndoOp::Copy {
+                                    source: src.clone(),
+                                    created,
+                                    is_link: false,
+                                });
+                            }
                             close = true;
                         }
                         if ui.button("Link here").clicked() {
-                            Self::link_into(&src, &dst);
+                            if let Some(created) = Self::link_into(&src, &dst) {
+                                undo_op = Some(UndoOp::Copy {
+                                    source: src.clone(),
+                                    created,
+                                    is_link: true,
+                                });
+                            }
                             close = true;
                         }
                         if ui.button("Cancel").clicked() {
@@ -1421,6 +2073,9 @@ impl eframe::App for FilesApp {
                         }
                     });
                 });
+            if let Some(op) = undo_op {
+                self.record(op);
+            }
             if close {
                 self.pending_drop = None;
                 self.refresh();
@@ -1474,6 +2129,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1100.0, 720.0])
+            .with_min_inner_size([720.0, 480.0])
+            .with_app_id("cleamshin-files")
             .with_title("Cleamshin Files"),
         multisampling: 0,
         depth_buffer: 0,

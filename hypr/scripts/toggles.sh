@@ -7,13 +7,13 @@ cf_pid="$runtime/cleamshin-caffeine.pid"
 
 wifi_state() {
     if command -v nmcli >/dev/null 2>&1; then
-        if [ "$(nmcli radio wifi 2>/dev/null)" = "enabled" ]; then echo 1; else echo 0; fi
+        if [ "$(timeout 1 nmcli radio wifi 2>/dev/null)" = "enabled" ]; then echo 1; else echo 0; fi
     fi
 }
 
 bt_state() {
     if command -v bluetoothctl >/dev/null 2>&1; then
-        if bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then echo 1; else echo 0; fi
+        if timeout 1 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then echo 1; else echo 0; fi
     fi
 }
 
@@ -74,11 +74,19 @@ case "${1:-status}" in
         ;;
     wifi)
         command -v nmcli >/dev/null 2>&1 || exit 0
-        if [ "$(nmcli radio wifi)" = "enabled" ]; then nmcli radio wifi off; else nmcli radio wifi on; fi
+        if [ "$(timeout 2 nmcli radio wifi 2>/dev/null)" = "enabled" ]; then
+            timeout 5 nmcli radio wifi off
+        else
+            timeout 5 nmcli radio wifi on
+        fi
         ;;
     bt)
         command -v bluetoothctl >/dev/null 2>&1 || exit 0
-        if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi
+        if timeout 2 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
+            timeout 5 bluetoothctl power off
+        else
+            timeout 5 bluetoothctl power on
+        fi
         ;;
     nightlight)
         toggle_night

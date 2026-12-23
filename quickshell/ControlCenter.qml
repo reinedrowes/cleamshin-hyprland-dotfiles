@@ -47,6 +47,7 @@ Item {
     }
 
     function toggleService(kind) {
+        toggleProc.running = false;
         toggleProc.command = ["bash", Theme.cfgRoot + "/hypr/scripts/toggles.sh", kind];
         toggleProc.running = true;
     }
@@ -76,7 +77,11 @@ Item {
         running: root.visible
         repeat: true
         triggeredOnStart: true
-        onTriggered: statusProc.running = true
+        onTriggered: {
+            // Never let a stuck status command block the toggles forever.
+            statusProc.running = false;
+            statusProc.running = true;
+        }
     }
 
     Process {
@@ -189,17 +194,17 @@ Item {
                     rowSpacing: 6
 
                     ToggleTile {
-                        visible: root.wifiAvailable
+                        available: root.wifiAvailable
                         label: "Wi-Fi"
-                        sub: root.wifiOn ? "On" : "Off"
+                        sub: root.wifiOn ? "On" : (root.wifiAvailable ? "Off" : "Unavailable")
                         active: root.wifiOn
                         onToggled: root.toggleService("wifi")
                     }
 
                     ToggleTile {
-                        visible: root.btAvailable
+                        available: root.btAvailable
                         label: "Bluetooth"
-                        sub: root.btOn ? "On" : "Off"
+                        sub: root.btOn ? "On" : (root.btAvailable ? "Off" : "Unavailable")
                         active: root.btOn
                         onToggled: root.toggleService("bt")
                     }
@@ -463,6 +468,7 @@ Item {
         property string label: ""
         property string sub: ""
         property bool active: false
+        property bool available: true
         signal toggled()
 
         Layout.fillWidth: true
@@ -471,7 +477,9 @@ Item {
         color: tile.active ? Theme.accentSoft : Theme.hover
         border.width: 1
         border.color: tile.active ? Theme.accent : Theme.border
+        opacity: tile.available ? 1.0 : 0.45
         Behavior on color { ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 160 } }
 
         RowLayout {
             anchors.fill: parent
@@ -522,6 +530,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            enabled: tile.available
             onClicked: tile.toggled()
         }
     }
