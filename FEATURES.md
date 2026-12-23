@@ -28,7 +28,7 @@ Thirty (and more) things this setup does.
 19. Rofi grid launcher with toggle, hero-grid wallpaper picker, pins mode, clipboard and power menus.
 20. Rofi opens with an iOS-style bouncy zoom.
 21. Wlogout rice (rounded buttons, theme colors).
-22. Riced hyprlock with animated fades and a fade-to-black unlock.
+22. Riced hyprlock with a ColorOS-style stacked clock, animated fades and a fade-to-black unlock.
 
 ## Themes and wallpaper
 
