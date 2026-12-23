@@ -142,11 +142,16 @@ fn danger() -> egui::Color32 { palette().danger }
 
 enum Action {
     Open,
+    OpenTab,
+    OpenPane,
     Edit,
     OpenWith(String),
     Copy,
     CopyPath,
     CopyName,
+    Checksum,
+    Compress,
+    Extract,
     Paste,
     Rename,
     Trash,
@@ -327,6 +332,8 @@ struct FilesApp {
     reveal_started: Option<std::time::Instant>,
     theme_check: std::time::Instant,
     theme_name: String,
+    about_open: bool,
+    about_started: Option<std::time::Instant>,
     sort: SortMode,
     sort_desc: bool,
     preview: bool,
@@ -419,6 +426,8 @@ impl FilesApp {
             reveal_started: None,
             theme_check: std::time::Instant::now(),
             theme_name,
+            about_open: false,
+            about_started: None,
             sort: SortMode::Name,
             sort_desc: false,
             preview: false,
@@ -1127,12 +1136,80 @@ impl FilesApp {
             .unwrap_or_else(|| "-".to_string())
     }
 
-    fn copy_path(path: &Path) {
+    fn copy_text(text: &str) {
         use std::io::Write;
         if let Ok(mut child) = Command::new("wl-copy").stdin(Stdio::piped()).spawn() {
             if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(path.to_string_lossy().as_bytes());
+                let _ = stdin.write_all(text.as_bytes());
             }
+        }
+    }
+
+    fn copy_path(path: &Path) {
+        Self::copy_text(&path.to_string_lossy());
+    }
+
+    fn checksum(path: &Path) {
+        if let Ok(out) = Command::new("sha256sum").arg(path).output() {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(hash) = text.split_whitespace().next() {
+                    Self::copy_text(hash);
+                }
+            }
+        }
+    }
+
+    fn is_archive(path: &Path) -> bool {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        [".tar.gz", ".tgz", ".tar.xz", ".tar.zst", ".tar", ".zip"]
+            .iter()
+            .any(|ext| name.ends_with(ext))
+    }
+
+    fn compress(paths: &[PathBuf], dir: &Path) {
+        if paths.is_empty() {
+            return;
+        }
+        let stem = if paths.len() == 1 {
+            paths[0]
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "archive".to_string())
+        } else {
+            "archive".to_string()
+        };
+        let target = Self::unique_target(Path::new(&format!("{stem}.tar.gz")), dir)
+            .unwrap_or_else(|| dir.join(format!("{stem}.tar.gz")));
+
+        let mut cmd = Command::new("tar");
+        cmd.arg("-czf").arg(&target).arg("-C").arg(dir);
+        for path in paths {
+            if let Some(name) = path.file_name() {
+                cmd.arg(name);
+            }
+        }
+        let _ = cmd.status();
+    }
+
+    fn extract(path: &Path, dir: &Path) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if name.ends_with(".zip") {
+            let _ = Command::new("unzip").arg("-o").arg(path).arg("-d").arg(dir).status();
+        } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+            let _ = Command::new("tar").arg("-xzf").arg(path).arg("-C").arg(dir).status();
+        } else if name.ends_with(".tar.xz") {
+            let _ = Command::new("tar").arg("-xJf").arg(path).arg("-C").arg(dir).status();
+        } else if name.ends_with(".tar.zst") {
+            let _ = Command::new("tar").arg("--zstd").arg("-xf").arg(path).arg("-C").arg(dir).status();
+        } else {
+            let _ = Command::new("tar").arg("-xf").arg(path).arg("-C").arg(dir).status();
         }
     }
 
@@ -1247,6 +1324,168 @@ impl FilesApp {
             }
             let _ = cmd.arg(dir).current_dir(dir).spawn();
             return;
+        }
+    }
+
+    fn background_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("New folder").clicked() {
+            self.new_folder();
+            ui.close_menu();
+        }
+        if ui.button("New file").clicked() {
+            self.new_file();
+            ui.close_menu();
+        }
+        if ui.button("Open terminal here").clicked() {
+            Self::open_terminal(&self.dir);
+            ui.close_menu();
+        }
+        ui.separator();
+        if ui.button("Paste").clicked() {
+            self.paste();
+            ui.close_menu();
+        }
+        if ui.button("Select all").clicked() {
+            self.select_all();
+            ui.close_menu();
+        }
+        ui.menu_button("Sort by", |ui| {
+            for mode in [SortMode::Name, SortMode::Size, SortMode::Modified] {
+                if ui.selectable_label(self.sort == mode, mode.label()).clicked() {
+                    self.sort = mode;
+                    self.refresh();
+                    ui.close_menu();
+                }
+            }
+            if ui
+                .button(if self.sort_desc { "Ascending" } else { "Descending" })
+                .clicked()
+            {
+                self.sort_desc = !self.sort_desc;
+                self.refresh();
+                ui.close_menu();
+            }
+        });
+        if ui.button("New tab").clicked() {
+            self.new_tab();
+            ui.close_menu();
+        }
+        if ui.button("Refresh").clicked() {
+            self.refresh();
+            ui.close_menu();
+        }
+        ui.separator();
+        if ui.button("About Cleamshin Files").clicked() {
+            self.open_about();
+            ui.close_menu();
+        }
+    }
+
+    fn open_about(&mut self) {
+        self.about_open = true;
+        self.about_started = Some(std::time::Instant::now());
+    }
+
+    fn draw_app_icon(p: &egui::Painter, rect: egui::Rect, alpha: f32) {
+        let a = alpha.clamp(0.0, 1.0);
+        p.rect_filled(
+            rect,
+            egui::Rounding::same(rect.width() * 0.24),
+            Self::with_alpha(accent(), a),
+        );
+        p.rect_filled(
+            egui::Rect::from_min_max(
+                rect.min,
+                egui::pos2(rect.max.x, rect.center().y),
+            ),
+            egui::Rounding {
+                nw: rect.width() * 0.24,
+                ne: rect.width() * 0.24,
+                sw: 0.0,
+                se: 0.0,
+            },
+            Self::with_alpha(fg(), a * 0.08),
+        );
+
+        let folder = egui::Rect::from_center_size(
+            rect.center() + egui::vec2(-rect.width() * 0.04, rect.height() * 0.04),
+            rect.size() * egui::vec2(0.46, 0.36),
+        );
+        Self::draw_folder(p, folder, Self::with_alpha(fg(), a));
+
+        let lens = rect.center() + egui::vec2(rect.width() * 0.16, rect.height() * 0.16);
+        let radius = rect.width() * 0.11;
+        let stroke = egui::Stroke::new(rect.width() * 0.045, Self::with_alpha(accent(), a));
+        p.circle_stroke(lens, radius, stroke);
+        p.line_segment(
+            [
+                lens + egui::vec2(radius * 0.7, radius * 0.7),
+                lens + egui::vec2(radius * 1.5, radius * 1.5),
+            ],
+            stroke,
+        );
+    }
+
+    fn about_window(&mut self, ctx: &egui::Context) {
+        let elapsed = self
+            .about_started
+            .map(|s| s.elapsed().as_secs_f32())
+            .unwrap_or(1.0);
+        if elapsed < 0.6 {
+            ctx.request_repaint();
+        }
+        let t = (elapsed / 0.42).clamp(0.0, 1.0);
+        let bounce = Self::ease_out_back(t);
+        let alpha = t;
+
+        let mut open = self.about_open;
+        egui::Window::new("About")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_width(260.0);
+                ui.vertical_centered(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(84.0, 84.0),
+                        egui::Sense::hover(),
+                    );
+                    let size = 64.0 * (0.5 + 0.5 * bounce).clamp(0.5, 1.15);
+                    Self::draw_app_icon(
+                        ui.painter(),
+                        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(size)),
+                        alpha,
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new("Cleamshin Files")
+                            .size(18.0)
+                            .strong()
+                            .color(Self::with_alpha(fg(), alpha)),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
+                            .size(11.0)
+                            .color(Self::with_alpha(muted(), alpha)),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new("The Cleamshin file manager")
+                            .size(10.0)
+                            .color(Self::with_alpha(muted(), alpha)),
+                    );
+                    ui.label(
+                        egui::RichText::new("Hyprland · Quickshell · egui")
+                            .size(9.0)
+                            .color(Self::with_alpha(muted(), alpha)),
+                    );
+                    ui.add_space(4.0);
+                    ui.hyperlink_to("github.com/reinedrowes", "https://github.com/reinedrowes");
+                });
+            });
+        if !open {
+            self.about_open = false;
         }
     }
 
@@ -1546,8 +1785,39 @@ impl FilesApp {
         let name = entry.name.clone();
         match action {
             Action::Open => self.open(index),
+            Action::OpenTab => {
+                self.new_tab();
+                let target = if path.is_dir() {
+                    path
+                } else {
+                    path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| self.dir.clone())
+                };
+                self.navigate(target);
+            }
+            Action::OpenPane => {
+                self.split = true;
+                self.pane2_dir = if path.is_dir() {
+                    path
+                } else {
+                    path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| self.dir.clone())
+                };
+                self.refresh_pane2();
+            }
             Action::Edit => self.edit(index),
             Action::OpenWith(exec) => Self::launch_exec(&exec, &path),
+            Action::Checksum => Self::checksum(&path),
+            Action::Compress => {
+                if !self.selected.contains(&index) {
+                    self.selected = vec![index];
+                }
+                let paths = self.selected_paths();
+                Self::compress(&paths, &self.dir);
+                self.refresh();
+            }
+            Action::Extract => {
+                Self::extract(&path, &self.dir);
+                self.refresh();
+            }
             Action::Copy => {
                 if !self.selected.contains(&index) {
                     self.selected = vec![index];
@@ -1910,6 +2180,28 @@ impl FilesApp {
                                     }
                                 }
                             });
+                            if ui.button("Open in new tab").clicked() {
+                                ctx_action = Some((Action::OpenTab, idx));
+                                ui.close_menu();
+                            }
+                            if ui.button("Open in split pane").clicked() {
+                                ctx_action = Some((Action::OpenPane, idx));
+                                ui.close_menu();
+                            }
+                            if ui.button("Compress").clicked() {
+                                ctx_action = Some((Action::Compress, idx));
+                                ui.close_menu();
+                            }
+                            if Self::is_archive(&entry.path)
+                                && ui.button("Extract here").clicked()
+                            {
+                                ctx_action = Some((Action::Extract, idx));
+                                ui.close_menu();
+                            }
+                            if ui.button("Copy SHA-256").clicked() {
+                                ctx_action = Some((Action::Checksum, idx));
+                                ui.close_menu();
+                            }
                             ui.separator();
                             if ui.button("Copy").clicked() {
                                 ctx_action = Some((Action::Copy, idx));
@@ -1990,6 +2282,8 @@ impl FilesApp {
                 }
                 self.marquee_start = None;
             }
+
+            bg_resp.context_menu(|ui| self.background_menu(ui));
         });
 
         if nav_alpha < 1.0 {
@@ -2690,6 +2984,28 @@ impl eframe::App for FilesApp {
                                     }
                                 }
                             });
+                            if ui.button("Open in new tab").clicked() {
+                                ctx_action = Some((Action::OpenTab, i));
+                                ui.close_menu();
+                            }
+                            if ui.button("Open in split pane").clicked() {
+                                ctx_action = Some((Action::OpenPane, i));
+                                ui.close_menu();
+                            }
+                            if ui.button("Compress").clicked() {
+                                ctx_action = Some((Action::Compress, i));
+                                ui.close_menu();
+                            }
+                            if Self::is_archive(&entry.path)
+                                && ui.button("Extract here").clicked()
+                            {
+                                ctx_action = Some((Action::Extract, i));
+                                ui.close_menu();
+                            }
+                            if ui.button("Copy SHA-256").clicked() {
+                                ctx_action = Some((Action::Checksum, i));
+                                ui.close_menu();
+                            }
                             ui.separator();
                             if ui.button("Copy").clicked() {
                                 ctx_action = Some((Action::Copy, i));
@@ -2768,29 +3084,7 @@ impl eframe::App for FilesApp {
                         self.marquee_start = None;
                     }
 
-                    bg_resp.context_menu(|ui| {
-                        if ui.button("New folder").clicked() {
-                            self.new_folder();
-                            ui.close_menu();
-                        }
-                        if ui.button("New file").clicked() {
-                            self.new_file();
-                            ui.close_menu();
-                        }
-                        if ui.button("Open terminal here").clicked() {
-                            Self::open_terminal(&self.dir);
-                            ui.close_menu();
-                        }
-                        ui.separator();
-                        if ui.button("Paste").clicked() {
-                            self.paste();
-                            ui.close_menu();
-                        }
-                        if ui.button("Select all").clicked() {
-                            self.select_all();
-                            ui.close_menu();
-                        }
-                    });
+                    bg_resp.context_menu(|ui| self.background_menu(ui));
 
                     if nav_alpha < 1.0 {
                         ui.painter().rect_filled(
@@ -2869,6 +3163,10 @@ impl eframe::App for FilesApp {
                 self.refresh();
                 self.refresh_pane2();
             }
+        }
+
+        if self.about_open {
+            self.about_window(ctx);
         }
 
         // Floating drag label + cleanup.

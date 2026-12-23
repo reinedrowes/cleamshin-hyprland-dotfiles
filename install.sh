@@ -366,6 +366,15 @@ if [ -f "$desktop_src" ]; then
     mv -f "$desktop_dst.tmp" "$desktop_dst"
     ok "Desktop entry: $desktop_dst"
 fi
+
+# App icon for the desktop entry.
+icon_src="$CONFIG/cleamshin/assets/cleamshin-files.svg"
+icon_dst="$DATA/icons/hicolor/scalable/apps/cleamshin-files.svg"
+if [ -f "$icon_src" ]; then
+    mkdir -p "$(dirname "$icon_dst")"
+    cp -f "$icon_src" "$icon_dst"
+    ok "Icon: $icon_dst"
+fi
 if have xdg-mime; then
     xdg-mime default cleamshin-files.desktop inode/directory || true
 fi
