@@ -45,8 +45,27 @@ FloatingWindow {
     // Start every open on the main page so the page reveal animations
     // (including the About wordmark and the Island page) replay each time.
     onSettingsOpenChanged: {
-        if (!settingsOpen)
+        if (!settingsOpen) {
             closeResetTimer.restart();
+        } else if (page === "about") {
+            aboutLogo.spinAngle += 360;
+            replayWordmark();
+        }
+    }
+
+    onPageChanged: {
+        if (page === "about") {
+            aboutLogo.spinAngle += 360;
+            replayWordmark();
+        } else {
+            wordTimer.stop();
+            wordReveal = 0;
+        }
+    }
+
+    Component.onCompleted: {
+        if (page === "about")
+            replayWordmark();
     }
 
     Timer {
@@ -1444,25 +1463,6 @@ FloatingWindow {
                         color: Theme.muted
                     }
                 }
-            }
-        }
-    }
-
-    Connections {
-        target: win
-        function onPageChanged() {
-            if (win.page === "about") {
-                aboutLogo.spinAngle += 360;
-                win.replayWordmark();
-            } else {
-                wordTimer.stop();
-                win.wordReveal = 0;
-            }
-        }
-        function onSettingsOpenChanged() {
-            if (win.settingsOpen && win.page === "about") {
-                aboutLogo.spinAngle += 360;
-                win.replayWordmark();
             }
         }
     }
