@@ -8,7 +8,7 @@ It drives the same live state files as the QML settings window:
 | ------------------ | -------------------------------- |
 | `current_theme`    | active theme                     |
 | `island_shape`     | `merged` / `separated`           |
-| `island_position`  | `top` / `bottom` / `left` / `right`                 |
+| `island_position`  | `top` / `bottom`                 |
 | `dock_enabled`     | `1` / `0`                        |
 | `current_wallpaper`| manually picked wallpaper        |
 | `dock_pins`        | pinned dock apps                 |

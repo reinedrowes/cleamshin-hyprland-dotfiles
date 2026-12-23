@@ -142,10 +142,7 @@ Item {
         printErrors: false
         watchChanges: true
         onFileChanged: reload()
-        onTextChanged: {
-            const v = (text() || "top").trim();
-            root.islandPosition = ["top", "bottom", "left", "right"].includes(v) ? v : "top";
-        }
+        onTextChanged: root.islandPosition = (text() || "top").trim() === "bottom" ? "bottom" : "top"
     }
 
     FileView {

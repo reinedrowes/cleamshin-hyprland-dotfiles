@@ -6,13 +6,139 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x35, 0x84, 0xe4);
-const BG: egui::Color32 = egui::Color32::from_rgb(0x24, 0x24, 0x24);
-const SURFACE: egui::Color32 = egui::Color32::from_rgb(0x30, 0x30, 0x30);
-const CARD: egui::Color32 = egui::Color32::from_rgb(0x1e, 0x1e, 0x1e);
-const FG: egui::Color32 = egui::Color32::from_rgb(0xff, 0xff, 0xff);
-const MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x9a, 0x9a);
-const BORDER: egui::Color32 = egui::Color32::from_rgb(0x3d, 0x3d, 0x3d);
+// The palette is loaded from the active Cleamshin theme (the same files
+// matugen writes), so the file manager matches the rest of the desktop and
+// follows theme changes live.
+#[derive(Clone, Copy, PartialEq)]
+struct Palette {
+    accent: egui::Color32,
+    bg: egui::Color32,
+    surface: egui::Color32,
+    card: egui::Color32,
+    fg: egui::Color32,
+    muted: egui::Color32,
+    border: egui::Color32,
+    danger: egui::Color32,
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            accent: egui::Color32::from_rgb(0x35, 0x84, 0xe4),
+            bg: egui::Color32::from_rgb(0x24, 0x24, 0x24),
+            surface: egui::Color32::from_rgb(0x30, 0x30, 0x30),
+            card: egui::Color32::from_rgb(0x1e, 0x1e, 0x1e),
+            fg: egui::Color32::from_rgb(0xff, 0xff, 0xff),
+            muted: egui::Color32::from_rgb(0x9a, 0x9a, 0x9a),
+            border: egui::Color32::from_rgb(0x3d, 0x3d, 0x3d),
+            danger: egui::Color32::from_rgb(0xff, 0x6e, 0x6e),
+        }
+    }
+}
+
+static PALETTE: std::sync::OnceLock<std::sync::Mutex<Palette>> = std::sync::OnceLock::new();
+
+fn mix(a: egui::Color32, b: egui::Color32, t: f32) -> egui::Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
+    egui::Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
+}
+
+fn parse_hex(value: &str) -> Option<egui::Color32> {
+    let v = value.trim().trim_start_matches('#');
+    if v.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&v[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&v[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&v[4..6], 16).ok()?;
+    Some(egui::Color32::from_rgb(r, g, b))
+}
+
+fn config_root() -> PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return PathBuf::from(xdg).join("cleamshin");
+        }
+    }
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into())).join(".config/cleamshin")
+}
+
+fn theme_palette() -> (String, Palette) {
+    let root = config_root();
+    let name = fs::read_to_string(root.join("current_theme"))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+
+    let mut pal = Palette::default();
+    if name.is_empty() {
+        return (name, pal);
+    }
+    let Ok(text) = fs::read_to_string(root.join("hypr/themes").join(format!("{name}.lua"))) else {
+        return (name, pal);
+    };
+
+    let mut bg_c = pal.bg;
+    let mut surface_c = pal.surface;
+    let mut fg_c = pal.fg;
+    let mut muted_c = pal.muted;
+    let mut accent_c = pal.accent;
+    let mut danger_c = pal.danger;
+
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else { continue };
+        let key = key.trim();
+        let Some(start) = value.find('"') else { continue };
+        let rest = &value[start + 1..];
+        let Some(end) = rest.find('"') else { continue };
+        let Some(color) = parse_hex(&rest[..end]) else { continue };
+        match key {
+            "bg" => bg_c = color,
+            "bgAlt" => surface_c = color,
+            "fg" => fg_c = color,
+            "muted" => muted_c = color,
+            "accent" => accent_c = color,
+            "danger" => danger_c = color,
+            _ => {}
+        }
+    }
+
+    pal.bg = bg_c;
+    pal.surface = surface_c;
+    pal.card = surface_c;
+    pal.fg = fg_c;
+    pal.muted = muted_c;
+    pal.accent = accent_c;
+    pal.danger = danger_c;
+    pal.border = mix(surface_c, fg_c, 0.16);
+    (name, pal)
+}
+
+fn palette() -> Palette {
+    *PALETTE
+        .get_or_init(|| std::sync::Mutex::new(theme_palette().1))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn set_palette(p: Palette) {
+    if let Some(lock) = PALETTE.get() {
+        if let Ok(mut guard) = lock.lock() {
+            *guard = p;
+        }
+    }
+}
+
+fn accent() -> egui::Color32 { palette().accent }
+fn bg() -> egui::Color32 { palette().bg }
+fn surface() -> egui::Color32 { palette().surface }
+fn card() -> egui::Color32 { palette().card }
+fn fg() -> egui::Color32 { palette().fg }
+fn muted() -> egui::Color32 { palette().muted }
+fn border() -> egui::Color32 { palette().border }
+fn danger() -> egui::Color32 { palette().danger }
+
+
 
 enum Action {
     Open,
@@ -199,6 +325,8 @@ struct FilesApp {
     undo_stack: Vec<UndoOp>,
     redo_stack: Vec<UndoOp>,
     reveal_started: Option<std::time::Instant>,
+    theme_check: std::time::Instant,
+    theme_name: String,
     sort: SortMode,
     sort_desc: bool,
     preview: bool,
@@ -209,30 +337,9 @@ struct FilesApp {
 
 impl FilesApp {
     fn new(cc: &eframe::CreationContext<'_>, start: PathBuf) -> Self {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = BG;
-        visuals.window_fill = CARD;
-        visuals.extreme_bg_color = egui::Color32::from_rgb(0x1a, 0x1a, 0x1a);
-        visuals.faint_bg_color = SURFACE;
-        visuals.override_text_color = Some(FG);
-        visuals.window_stroke = egui::Stroke::new(1.0_f32, BORDER);
-        visuals.window_rounding = egui::Rounding::same(12.0);
-        visuals.menu_rounding = egui::Rounding::same(10.0);
-        visuals.widgets.inactive.bg_fill = SURFACE;
-        visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
-        visuals.widgets.hovered.bg_fill = BORDER;
-        visuals.widgets.hovered.weak_bg_fill = BORDER;
-        visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
-        visuals.widgets.active.bg_fill = ACCENT;
-        visuals.widgets.active.weak_bg_fill = ACCENT;
-        visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
-        visuals.selection.bg_fill = ACCENT.linear_multiply(0.55);
-        visuals.selection.stroke = egui::Stroke::new(1.0_f32, FG);
-        visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
-        visuals.widgets.hovered.rounding = egui::Rounding::same(8.0);
-        visuals.widgets.active.rounding = egui::Rounding::same(8.0);
-        cc.egui_ctx.set_visuals(visuals);
+        let (theme_name, pal) = theme_palette();
+        set_palette(pal);
+        Self::apply_visuals(&cc.egui_ctx, pal);
         cc.egui_ctx.style_mut(|style| {
             style.animation_time = 0.16;
             style.spacing.item_spacing = egui::vec2(8.0, 6.0);
@@ -310,6 +417,8 @@ impl FilesApp {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             reveal_started: None,
+            theme_check: std::time::Instant::now(),
+            theme_name,
             sort: SortMode::Name,
             sort_desc: false,
             preview: false,
@@ -368,9 +477,9 @@ impl FilesApp {
         );
         let painter = ui.painter();
         if selected {
-            painter.rect_filled(rect, egui::Rounding::same(8.0), ACCENT.linear_multiply(0.28));
+            painter.rect_filled(rect, egui::Rounding::same(8.0), accent().linear_multiply(0.28));
         } else if resp.hovered() {
-            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07));
+            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(fg(), 0.07));
         }
 
         painter.text(
@@ -378,7 +487,7 @@ impl FilesApp {
             egui::Align2::CENTER_CENTER,
             Self::place_glyph(label),
             egui::FontId::proportional(12.0),
-            if selected { ACCENT } else { MUTED },
+            if selected { accent() } else { muted() },
         );
 
         painter.text(
@@ -386,7 +495,7 @@ impl FilesApp {
             egui::Align2::LEFT_CENTER,
             label,
             egui::FontId::proportional(12.0),
-            FG,
+            fg(),
         );
 
         if resp.clicked() {
@@ -407,7 +516,7 @@ impl FilesApp {
         );
         let painter = ui.painter();
         if resp.hovered() {
-            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07));
+            painter.rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(fg(), 0.07));
         }
 
         // small drive icon
@@ -415,19 +524,19 @@ impl FilesApp {
             egui::pos2(rect.left() + 12.0, rect.center().y),
             egui::vec2(16.0, 11.0),
         );
-        painter.rect_filled(icon, egui::Rounding::same(2.0), MUTED);
+        painter.rect_filled(icon, egui::Rounding::same(2.0), muted());
         painter.rect_filled(
             egui::Rect::from_min_size(
                 egui::pos2(icon.left() + 2.0, icon.top() + 3.0),
                 egui::vec2(icon.width() - 4.0, 2.0),
             ),
             egui::Rounding::same(1.0),
-            BG,
+            bg(),
         );
         painter.circle_filled(
             egui::pos2(icon.right() - 2.5, icon.bottom() - 2.5),
             1.0,
-            ACCENT,
+            accent(),
         );
 
         painter.text(
@@ -435,7 +544,7 @@ impl FilesApp {
             egui::Align2::LEFT_CENTER,
             label,
             egui::FontId::proportional(11.0),
-            FG,
+            fg(),
         );
 
         if resp.clicked() {
@@ -518,6 +627,33 @@ impl FilesApp {
         }
         let t = ((elapsed - delay) / duration).clamp(0.0, 1.0);
         Self::ease_out_back(t)
+    }
+
+    fn apply_visuals(ctx: &egui::Context, pal: Palette) {
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = pal.bg;
+        visuals.window_fill = pal.card;
+        visuals.extreme_bg_color = mix(pal.bg, egui::Color32::BLACK, 0.35);
+        visuals.faint_bg_color = pal.surface;
+        visuals.override_text_color = Some(pal.fg);
+        visuals.window_stroke = egui::Stroke::new(1.0_f32, pal.border);
+        visuals.window_rounding = egui::Rounding::same(12.0);
+        visuals.menu_rounding = egui::Rounding::same(10.0);
+        visuals.widgets.inactive.bg_fill = pal.surface;
+        visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+        visuals.widgets.hovered.bg_fill = pal.border;
+        visuals.widgets.hovered.weak_bg_fill = pal.border;
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
+        visuals.widgets.active.bg_fill = pal.accent;
+        visuals.widgets.active.weak_bg_fill = pal.accent;
+        visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
+        visuals.selection.bg_fill = pal.accent.linear_multiply(0.55);
+        visuals.selection.stroke = egui::Stroke::new(1.0_f32, pal.fg);
+        visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
+        visuals.widgets.hovered.rounding = egui::Rounding::same(8.0);
+        visuals.widgets.active.rounding = egui::Rounding::same(8.0);
+        ctx.set_visuals(visuals);
     }
 
     // First font matching one of the fontconfig patterns.
@@ -1180,7 +1316,7 @@ impl FilesApp {
                 egui::Color32::from_rgb(0x8f, 0xd1, 0x8a)
             }
             "pdf" => egui::Color32::from_rgb(0xe0, 0x6c, 0x75),
-            _ => MUTED,
+            _ => muted(),
         }
     }
 
@@ -1206,7 +1342,7 @@ impl FilesApp {
             egui::pos2(rect.left() + rect.width() * 0.22, rect.top()),
             egui::pos2(rect.right() - rect.width() * 0.22, rect.bottom()),
         );
-        p.rect_filled(page, egui::Rounding::same(3.0), SURFACE);
+        p.rect_filled(page, egui::Rounding::same(3.0), surface());
         p.rect_stroke(page, egui::Rounding::same(3.0), egui::Stroke::new(1.2_f32, color));
         let mut y = page.top() + 7.0;
         while y < page.bottom() - 5.0 {
@@ -1387,16 +1523,16 @@ impl FilesApp {
         let circle = egui::Rounding::same(rect.width() / 2.0);
         if active {
             ui.painter()
-                .rect_filled(rect, circle, ACCENT.linear_multiply(0.45));
+                .rect_filled(rect, circle, accent().linear_multiply(0.45));
         } else if resp.hovered() && enabled {
-            ui.painter().rect_filled(rect, circle, BORDER);
+            ui.painter().rect_filled(rect, circle, border());
         }
         let color = if !enabled {
-            Self::with_alpha(MUTED, 0.4)
+            Self::with_alpha(muted(), 0.4)
         } else if active || resp.hovered() {
-            FG
+            fg()
         } else {
-            MUTED
+            muted()
         };
         Self::draw_icon(ui.painter(), rect.shrink(7.0), icon, color);
         resp.on_hover_text(tooltip).clicked() && enabled
@@ -1480,13 +1616,13 @@ impl FilesApp {
             egui::Sense::click(),
         );
         let painter = ui.painter();
-        painter.rect_filled(header.0, egui::Rounding::same(8.0), CARD);
+        painter.rect_filled(header.0, egui::Rounding::same(8.0), card());
         painter.text(
             header.0.left_center() + egui::vec2(10.0, 0.0),
             egui::Align2::LEFT_CENTER,
             self.pane2_dir.display().to_string(),
             egui::FontId::proportional(11.0),
-            MUTED,
+            muted(),
         );
         if header.1.double_clicked() {
             if let Some(parent) = self.pane2_dir.parent() {
@@ -1518,7 +1654,7 @@ impl FilesApp {
                     ui.painter().rect_filled(
                         rect,
                         egui::Rounding::same(8.0),
-                        Self::with_alpha(FG, 0.07),
+                        Self::with_alpha(fg(), 0.07),
                     );
                 }
 
@@ -1527,7 +1663,7 @@ impl FilesApp {
                     egui::vec2(14.0, 12.0),
                 );
                 if entry.is_dir {
-                    Self::draw_folder(ui.painter(), icon_rect, ACCENT);
+                    Self::draw_folder(ui.painter(), icon_rect, accent());
                 } else {
                     Self::draw_file(
                         ui.painter(),
@@ -1541,11 +1677,11 @@ impl FilesApp {
                     egui::Align2::LEFT_CENTER,
                     &entry.name,
                     egui::FontId::proportional(11.5),
-                    FG,
+                    fg(),
                 );
 
                 if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                    ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, ACCENT));
+                    ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, accent()));
                     if ui.input(|i| i.pointer.any_released()) {
                         if let Some(src) = self.dragging.take() {
                             self.request_drop(src, entry.path.clone(), ui.ctx());
@@ -1569,7 +1705,7 @@ impl FilesApp {
         let Some(entry) = self.selected.first().and_then(|i| self.entries.get(*i)).cloned()
         else {
             ui.centered_and_justified(|ui| {
-                ui.label(egui::RichText::new("Nothing selected").color(MUTED));
+                ui.label(egui::RichText::new("Nothing selected").color(muted()));
             });
             return;
         };
@@ -1578,7 +1714,7 @@ impl FilesApp {
             let (rect, _) =
                 ui.allocate_exact_size(egui::vec2(30.0, 26.0), egui::Sense::hover());
             if entry.is_dir {
-                Self::draw_folder(ui.painter(), rect, ACCENT);
+                Self::draw_folder(ui.painter(), rect, accent());
             } else {
                 Self::draw_file(
                     ui.painter(),
@@ -1591,7 +1727,7 @@ impl FilesApp {
                 ui.label(
                     egui::RichText::new(entry.path.display().to_string())
                         .size(9.5)
-                        .color(MUTED),
+                        .color(muted()),
                 );
             });
         });
@@ -1627,7 +1763,7 @@ impl FilesApp {
                     ("Permissions", perms),
                 ];
                 for (key, value) in rows {
-                    ui.label(egui::RichText::new(key).color(MUTED).size(10.0));
+                    ui.label(egui::RichText::new(key).color(muted()).size(10.0));
                     ui.label(egui::RichText::new(value).size(10.0));
                     ui.end_row();
                 }
@@ -1661,21 +1797,21 @@ impl FilesApp {
             let mut ctx_action: Option<(Action, usize)> = None;
 
             // Background interaction for click-to-clear and rubber-band selection.
-            let bg = ui.interact(
+            let bg_resp = ui.interact(
                 ui.available_rect_before_wrap(),
                 ui.id().with("marquee-grid"),
                 egui::Sense::click_and_drag(),
             );
-            if bg.clicked() {
+            if bg_resp.clicked() {
                 self.selected.clear();
             }
-            if bg.drag_started() {
+            if bg_resp.drag_started() {
                 if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                     self.marquee_start = Some(pos);
                     self.marquee_end = pos;
                 }
             }
-            if bg.dragged() {
+            if bg_resp.dragged() {
                 if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                     self.marquee_end = pos;
                     ui.ctx().request_repaint();
@@ -1719,13 +1855,13 @@ impl FilesApp {
 
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(ACCENT, 0.9 * sel_t * alpha));
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(accent(), 0.9 * sel_t * alpha));
                         }
                         if hover_t > 0.01 && sel_t < 0.5 {
-                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(FG, 0.07 * hover_t * alpha));
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(fg(), 0.07 * hover_t * alpha));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            painter.rect_stroke(rect, egui::Rounding::same(12.0), egui::Stroke::new(2.0_f32, ACCENT));
+                            painter.rect_stroke(rect, egui::Rounding::same(12.0), egui::Stroke::new(2.0_f32, accent()));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
@@ -1733,9 +1869,9 @@ impl FilesApp {
                             egui::vec2(46.0, 40.0) * icon_scale,
                         );
                         let icon_color = if sel_t > 0.5 {
-                            FG
+                            fg()
                         } else if entry.is_dir {
-                            ACCENT
+                            accent()
                         } else {
                             Self::file_type_color(&entry.path)
                         };
@@ -1750,7 +1886,7 @@ impl FilesApp {
                             egui::Align2::CENTER_CENTER,
                             Self::truncate(&entry.name, 14),
                             egui::FontId::proportional(10.5),
-                            Self::with_alpha(FG, alpha),
+                            Self::with_alpha(fg(), alpha),
                         );
 
                         resp.context_menu(|ui| {
@@ -1796,7 +1932,12 @@ impl FilesApp {
                                 ctx_action = Some((Action::Rename, idx));
                                 ui.close_menu();
                             }
-                            if ui.button("Move to trash").clicked() {
+                            if ui
+                                .add(egui::Button::new(
+                                    egui::RichText::new("Move to trash").color(danger()),
+                                ))
+                                .clicked()
+                            {
                                 ctx_action = Some((Action::Trash, idx));
                                 ui.close_menu();
                             }
@@ -1835,11 +1976,11 @@ impl FilesApp {
                 .map(|start| egui::Rect::from_two_pos(start, self.marquee_end));
             if let Some(rect) = marquee_rect {
                 ui.painter()
-                    .rect_filled(rect, 0.0, Self::with_alpha(ACCENT, 0.16));
+                    .rect_filled(rect, 0.0, Self::with_alpha(accent(), 0.16));
                 ui.painter()
-                    .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, ACCENT));
+                    .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, accent()));
             }
-            if bg.drag_stopped() {
+            if bg_resp.drag_stopped() {
                 if let Some(rect) = marquee_rect {
                     self.selected = tile_rects
                         .iter()
@@ -1853,7 +1994,7 @@ impl FilesApp {
 
         if nav_alpha < 1.0 {
             ui.painter()
-                .rect_filled(ui.max_rect(), 0.0, Self::with_alpha(BG, 1.0 - nav_alpha));
+                .rect_filled(ui.max_rect(), 0.0, Self::with_alpha(bg(), 1.0 - nav_alpha));
         }
     }
 
@@ -1871,6 +2012,17 @@ impl FilesApp {
 
 impl eframe::App for FilesApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Follow matugen / theme changes live.
+        if self.theme_check.elapsed().as_secs_f32() >= 1.0 {
+            self.theme_check = std::time::Instant::now();
+            let (name, pal) = theme_palette();
+            if name != self.theme_name || pal != palette() {
+                self.theme_name = name;
+                set_palette(pal);
+                Self::apply_visuals(ctx, pal);
+            }
+        }
+
         let nav_alpha = self.nav_alpha(ctx);
 
         // Keyboard
@@ -2050,7 +2202,7 @@ impl eframe::App for FilesApp {
         egui::TopBottomPanel::top("toolbar")
             .frame(
                 egui::Frame::none()
-                    .fill(SURFACE)
+                    .fill(surface())
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0)),
             )
             .show(ctx, |ui| {
@@ -2064,11 +2216,11 @@ impl eframe::App for FilesApp {
                         let button = egui::Button::new(
                             egui::RichText::new(self.tab_label(n))
                                 .size(11.5)
-                                .color(if active { FG } else { MUTED }),
+                                .color(if active { fg() } else { muted() }),
                         )
                         .rounding(egui::Rounding::same(14.0))
                         .fill(if active {
-                            ACCENT.linear_multiply(0.55)
+                            accent().linear_multiply(0.55)
                         } else {
                             egui::Color32::TRANSPARENT
                         });
@@ -2194,7 +2346,7 @@ impl eframe::App for FilesApp {
                     };
                     let bar_width = (ui.available_width() - 200.0).max(160.0);
                     egui::Frame::none()
-                        .fill(CARD)
+                        .fill(card())
                         .rounding(egui::Rounding::same(8.0))
                         .inner_margin(egui::Margin::symmetric(10.0, 3.0))
                         .show(ui, |ui| {
@@ -2229,7 +2381,7 @@ impl eframe::App for FilesApp {
                                         .add(
                                             egui::Button::new(
                                                 egui::RichText::new("\u{f015}")
-                                                    .color(MUTED)
+                                                    .color(muted())
                                                     .size(12.0),
                                             )
                                             .frame(false),
@@ -2243,11 +2395,11 @@ impl eframe::App for FilesApp {
                                         }
                                     }
                                     for (label, path) in crumbs {
-                                        ui.label(egui::RichText::new("/").color(MUTED));
+                                        ui.label(egui::RichText::new("/").color(muted()));
                                         if ui
                                             .add(
                                                 egui::Button::new(
-                                                    egui::RichText::new(label).color(FG),
+                                                    egui::RichText::new(label).color(fg()),
                                                 )
                                                 .frame(false),
                                             )
@@ -2261,7 +2413,7 @@ impl eframe::App for FilesApp {
                                         .add(
                                             egui::Button::new(
                                                 egui::RichText::new("\u{f044}")
-                                                    .color(MUTED)
+                                                    .color(muted())
                                                     .size(11.0),
                                             )
                                             .frame(false),
@@ -2282,7 +2434,7 @@ impl eframe::App for FilesApp {
                         |ui| {
                             let mut search_changed = false;
                             egui::Frame::none()
-                                .fill(CARD)
+                                .fill(card())
                                 .rounding(egui::Rounding::same(8.0))
                                 .inner_margin(egui::Margin::symmetric(8.0, 3.0))
                                 .show(ui, |ui| {
@@ -2295,7 +2447,7 @@ impl eframe::App for FilesApp {
                                             ui.painter(),
                                             rect,
                                             Icon::Search,
-                                            MUTED,
+                                            muted(),
                                         );
                                         let resp = ui.add(
                                             egui::TextEdit::singleline(&mut self.filter)
@@ -2318,9 +2470,9 @@ impl eframe::App for FilesApp {
         egui::SidePanel::left("places")
             .resizable(true)
             .default_width(200.0)
-            .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
+            .frame(egui::Frame::none().fill(surface()).inner_margin(egui::Margin::same(10.0)))
             .show(ctx, |ui| {
-                ui.label(egui::RichText::new("Places").color(MUTED).size(11.0));
+                ui.label(egui::RichText::new("Places").color(muted()).size(11.0));
                 ui.add_space(6.0);
                 let places = self.places.clone();
                 for (name, path) in places {
@@ -2329,7 +2481,7 @@ impl eframe::App for FilesApp {
                 }
 
                 ui.add_space(12.0);
-                ui.label(egui::RichText::new("Drives").color(MUTED).size(11.0));
+                ui.label(egui::RichText::new("Drives").color(muted()).size(11.0));
                 ui.add_space(6.0);
                 let drives = self.drives.clone();
                 for (label, mount) in drives {
@@ -2341,7 +2493,7 @@ impl eframe::App for FilesApp {
         egui::TopBottomPanel::bottom("status")
             .frame(
                 egui::Frame::none()
-                    .fill(SURFACE)
+                    .fill(surface())
                     .inner_margin(egui::Margin::symmetric(12.0, 4.0)),
             )
             .show(ctx, |ui| {
@@ -2349,17 +2501,17 @@ impl eframe::App for FilesApp {
                     let chosen = self.selected.first().and_then(|i| self.entries.get(*i));
                     match chosen {
                         Some(e) => {
-                            ui.label(egui::RichText::new(&e.name).color(FG).size(10.5));
+                            ui.label(egui::RichText::new(&e.name).color(fg()).size(10.5));
                             ui.label(
                                 egui::RichText::new(FilesApp::size_text(e.size))
-                                    .color(MUTED)
+                                    .color(muted())
                                     .size(10.5),
                             );
                         }
                         None => {
                             ui.label(
                                 egui::RichText::new(format!("{} items", self.entries.len()))
-                                    .color(MUTED)
+                                    .color(muted())
                                     .size(10.5),
                             );
                         }
@@ -2367,7 +2519,7 @@ impl eframe::App for FilesApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(self.dir.display().to_string())
-                                .color(MUTED)
+                                .color(muted())
                                 .size(10.0),
                         );
                         let sort_btn = ui
@@ -2393,7 +2545,7 @@ impl eframe::App for FilesApp {
             egui::SidePanel::right("split-pane")
                 .resizable(true)
                 .default_width(320.0)
-                .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
+                .frame(egui::Frame::none().fill(surface()).inner_margin(egui::Margin::same(10.0)))
                 .show(ctx, |ui| {
                     self.second_pane(ui);
                 });
@@ -2403,7 +2555,7 @@ impl eframe::App for FilesApp {
             egui::SidePanel::right("preview-pane")
                 .resizable(true)
                 .default_width(280.0)
-                .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
+                .frame(egui::Frame::none().fill(surface()).inner_margin(egui::Margin::same(10.0)))
                 .show(ctx, |ui| {
                     self.preview_pane(ui);
                 });
@@ -2411,7 +2563,7 @@ impl eframe::App for FilesApp {
 
         // File list
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(8.0)))
+            .frame(egui::Frame::none().fill(bg()).inner_margin(egui::Margin::same(8.0)))
             .show(ctx, |ui| {
                 if self.grid {
                     self.grid_view(ui, nav_alpha);
@@ -2424,21 +2576,21 @@ impl eframe::App for FilesApp {
 
                     // Background interaction for click-to-clear and the
                     // rubber-band selection rectangle.
-                    let bg = ui.interact(
+                    let bg_resp = ui.interact(
                         ui.available_rect_before_wrap(),
                         ui.id().with("marquee-bg"),
                         egui::Sense::click_and_drag(),
                     );
-                    if bg.clicked() {
+                    if bg_resp.clicked() {
                         self.selected.clear();
                     }
-                    if bg.drag_started() {
+                    if bg_resp.drag_started() {
                         if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                             self.marquee_start = Some(pos);
                             self.marquee_end = pos;
                         }
                     }
-                    if bg.dragged() {
+                    if bg_resp.dragged() {
                         if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                             self.marquee_end = pos;
                             ui.ctx().request_repaint();
@@ -2476,13 +2628,13 @@ impl eframe::App for FilesApp {
                         let sel_t = ui.ctx().animate_bool(ui.id().with(("s", i)), self.selected.contains(&i));
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(ACCENT, 0.9 * sel_t * alpha));
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(accent(), 0.9 * sel_t * alpha));
                         }
                         if hover_t > 0.01 && sel_t < 0.5 {
-                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07 * hover_t * alpha));
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(fg(), 0.07 * hover_t * alpha));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, ACCENT));
+                            ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, accent()));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
@@ -2490,9 +2642,9 @@ impl eframe::App for FilesApp {
                             egui::vec2(15.0, 13.0) * icon_scale,
                         );
                         let icon_color = if sel_t > 0.5 {
-                            FG
+                            fg()
                         } else if entry.is_dir {
-                            ACCENT
+                            accent()
                         } else {
                             Self::file_type_color(&entry.path)
                         };
@@ -2507,14 +2659,14 @@ impl eframe::App for FilesApp {
                             egui::Align2::LEFT_CENTER,
                             &text,
                             egui::FontId::proportional(12.5),
-                            Self::with_alpha(FG, alpha),
+                            Self::with_alpha(fg(), alpha),
                         );
                         ui.painter().text(
                             rect.right_center() - egui::vec2(10.0, 0.0),
                             egui::Align2::RIGHT_CENTER,
                             size,
                             egui::FontId::proportional(11.0),
-                            Self::with_alpha(if sel_t > 0.5 { Self::with_alpha(FG, 0.8) } else { MUTED }, alpha),
+                            Self::with_alpha(if sel_t > 0.5 { Self::with_alpha(fg(), 0.8) } else { muted() }, alpha),
                         );
 
                         resp.context_menu(|ui| {
@@ -2560,7 +2712,12 @@ impl eframe::App for FilesApp {
                                 ctx_action = Some((Action::Rename, i));
                                 ui.close_menu();
                             }
-                            if ui.button("Move to trash").clicked() {
+                            if ui
+                                .add(egui::Button::new(
+                                    egui::RichText::new("Move to trash").color(danger()),
+                                ))
+                                .clicked()
+                            {
                                 ctx_action = Some((Action::Trash, i));
                                 ui.close_menu();
                             }
@@ -2596,11 +2753,11 @@ impl eframe::App for FilesApp {
                         .map(|start| egui::Rect::from_two_pos(start, self.marquee_end));
                     if let Some(rect) = marquee_rect {
                         ui.painter()
-                            .rect_filled(rect, 0.0, Self::with_alpha(ACCENT, 0.16));
+                            .rect_filled(rect, 0.0, Self::with_alpha(accent(), 0.16));
                         ui.painter()
-                            .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, ACCENT));
+                            .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, accent()));
                     }
-                    if bg.drag_stopped() {
+                    if bg_resp.drag_stopped() {
                         if let Some(rect) = marquee_rect {
                             self.selected = row_rects
                                 .iter()
@@ -2611,7 +2768,7 @@ impl eframe::App for FilesApp {
                         self.marquee_start = None;
                     }
 
-                    bg.context_menu(|ui| {
+                    bg_resp.context_menu(|ui| {
                         if ui.button("New folder").clicked() {
                             self.new_folder();
                             ui.close_menu();
@@ -2639,7 +2796,7 @@ impl eframe::App for FilesApp {
                         ui.painter().rect_filled(
                             ui.max_rect(),
                             0.0,
-                            Self::with_alpha(BG, 1.0 - nav_alpha),
+                            Self::with_alpha(bg(), 1.0 - nav_alpha),
                         );
                     }
                 });
@@ -2667,7 +2824,7 @@ impl eframe::App for FilesApp {
                         ui.label(
                             egui::RichText::new(format!("into {}", dst.display()))
                                 .size(10.0)
-                                .color(MUTED),
+                                .color(muted()),
                         );
                         ui.separator();
                         if ui.button("Move here").clicked() {
@@ -2728,15 +2885,15 @@ impl eframe::App for FilesApp {
                 let galley = painter.layout_no_wrap(
                     text,
                     egui::FontId::proportional(11.0),
-                    FG,
+                    fg(),
                 );
                 let rect = egui::Rect::from_min_size(
                     pos + egui::vec2(14.0, 10.0),
                     galley.size() + egui::vec2(12.0, 8.0),
                 );
-                painter.rect_filled(rect, egui::Rounding::same(6.0), SURFACE);
-                painter.rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, ACCENT));
-                painter.galley(rect.min + egui::vec2(6.0, 4.0), galley, FG);
+                painter.rect_filled(rect, egui::Rounding::same(6.0), surface());
+                painter.rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, accent()));
+                painter.galley(rect.min + egui::vec2(6.0, 4.0), galley, fg());
             }
             ctx.request_repaint();
             if ctx.input(|i| i.pointer.any_released()) {

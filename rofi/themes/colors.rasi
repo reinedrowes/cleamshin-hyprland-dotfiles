@@ -1,11 +1,11 @@
 * {
-    bg: #191113;
-    bgAlt: #261d1f;
-    fg: #efdfe1;
-    muted: #9e8c90;
-    accent: #ffb1c7;
-    accent2: #eebd93;
-    accentText: #541d31;
+    bg: #101510;
+    bgAlt: #1c211c;
+    fg: #dfe4dd;
+    muted: #8b938a;
+    accent: #95d5a7;
+    accent2: #a2cdda;
+    accentText: #00391d;
     danger: #ffb4ab;
-    outline: #9e8c90;
+    outline: #8b938a;
 }

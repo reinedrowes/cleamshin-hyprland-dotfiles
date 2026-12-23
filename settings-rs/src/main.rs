@@ -113,7 +113,7 @@ COMMANDS:
     themes                   List installed themes
     theme <name>             Switch theme (aurora, blossom, dusk, frost, horizon)
     shape <merged|separated> Island shape
-    position <top|bottom|left|right>  Island position
+    position <top|bottom>    Island position
     size <normal|compact>    Island size
     dock <on|off|toggle>     Show or hide the dock
     wallpaper [path]         Pick a wallpaper, or set one by path
@@ -170,7 +170,7 @@ fn main() {
         }
 
         "shape" => set_choice(SHAPE_FILE, value, &["merged", "separated"]),
-        "position" => set_choice(POSITION_FILE, value, &["top", "bottom", "left", "right"]),
+        "position" => set_choice(POSITION_FILE, value, &["top", "bottom"]),
         "size" => set_choice(SIZE_FILE, value, &["normal", "compact"]),
 
         "dock" => {

@@ -659,42 +659,6 @@ FloatingWindow {
                             onClicked: Theme.setIslandShape("separated")
                         }
                     }
-
-                    SettingRow {
-                        title: "Island position"
-                        sub: {
-                            switch (Theme.islandPosition) {
-                                case "bottom": return "Bottom of screen";
-                                case "left": return "Left edge";
-                                case "right": return "Right edge";
-                                default: return "Top of screen";
-                            }
-                        }
-                        glyph: "\uf0b2"
-                        bubbleColor: Theme.accent2
-
-                        SettingChip {
-                            text: "Top"
-                            selected: Theme.islandPosition === "top"
-                            onClicked: Theme.setIslandPosition("top")
-                        }
-                        SettingChip {
-                            text: "Bottom"
-                            selected: Theme.islandPosition === "bottom"
-                            onClicked: Theme.setIslandPosition("bottom")
-                        }
-                        SettingChip {
-                            text: "Left"
-                            selected: Theme.islandPosition === "left"
-                            onClicked: Theme.setIslandPosition("left")
-                        }
-                        SettingChip {
-                            text: "Right"
-                            selected: Theme.islandPosition === "right"
-                            onClicked: Theme.setIslandPosition("right")
-                        }
-                    }
-
                     SettingRow {
                         title: "Island size"
                         sub: Theme.islandSize === "compact" ? "Compact" : "Normal"

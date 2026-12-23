@@ -6,7 +6,7 @@ Thirty (and more) things this setup does.
 
 1. Floating island bar with spring/eased morphing and animated corner radius.
 2. Merged or separated island shape (four floating pills).
-3. Island position: top, bottom, left or right of the screen.
+3. Island position: top or bottom of the screen.
 4. Island size: normal or compact.
 5. Acrylic (translucent) or solid island surface.
 6. Media tab: now playing (MPRIS) + volume + mute.
