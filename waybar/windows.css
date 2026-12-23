@@ -1,0 +1,89 @@
+/* Cleamshin - Windows 11 taskbar look for Waybar.
+   Rendered into ~/.config/waybar/layout.css by waybar-set.sh. */
+
+window#waybar {
+    background-color: rgba(32, 32, 32, 0.92);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0;
+    color: @fg;
+    font-family: "JetBrainsMono Nerd Font", "Segoe UI Variable", sans-serif;
+    font-size: 12px;
+    padding: 0 10px;
+}
+
+window#waybar.hidden {
+    opacity: 1;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+
+#custom-start {
+    font-size: 14px;
+    color: #4aa3ff;
+    padding: 0 12px;
+    margin: 6px 2px;
+    border-radius: 6px;
+}
+
+#custom-start:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+#workspaces button {
+    padding: 0 7px;
+    margin: 6px 1px;
+    border-radius: 6px;
+    color: @muted;
+    background: transparent;
+    border: none;
+}
+
+#workspaces button.active {
+    color: @fg;
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+#workspaces button:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+#clock {
+    font-weight: 600;
+    padding: 0 8px;
+}
+
+#network,
+#pulseaudio,
+#battery,
+#tray,
+#custom-weather,
+#custom-night,
+#custom-dnd,
+#custom-control {
+    padding: 0 7px;
+    margin: 6px 1px;
+    border-radius: 6px;
+}
+
+#network:hover,
+#pulseaudio:hover,
+#custom-weather:hover,
+#custom-night:hover,
+#custom-dnd:hover,
+#custom-control:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+#battery.warning {
+    color: @warn;
+}
+
+#battery.critical {
+    color: @danger;
+}

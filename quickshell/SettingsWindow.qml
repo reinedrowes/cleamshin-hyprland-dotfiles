@@ -816,6 +816,31 @@ FloatingWindow {
                         }
                     }
 
+                    SettingRow {
+                        title: "Windows 11 style"
+                        sub: Theme.uiMode === "windows" ? "Windows taskbar" : "Cleamshin"
+                        glyph: "\uf17a"
+                        bubbleColor: Theme.accent
+
+                        SettingChip {
+                            text: "Cleamshin"
+                            selected: Theme.uiMode !== "windows"
+                            onClicked: {
+                                Theme.setUiMode("cleamshin");
+                                win.run("waybar-set.sh");
+                            }
+                        }
+                        SettingChip {
+                            text: "Windows 11"
+                            selected: Theme.uiMode === "windows"
+                            onClicked: {
+                                Theme.setUiMode("windows");
+                                win.run("bar-switch.sh", ["waybar"]);
+                                win.run("waybar-set.sh");
+                            }
+                        }
+                    }
+
                     SectionLabel { text: "WAYBAR LOOK" }
 
                     SettingRow {

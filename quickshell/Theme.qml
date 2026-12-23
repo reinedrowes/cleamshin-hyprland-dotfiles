@@ -20,6 +20,7 @@ Item {
     property bool dockEnabled: true
     property string islandPosition: "top"
     property string animationStyle: "slide"
+    property string uiMode: "cleamshin"
     property string islandSize: "normal"
     property var pinnedApps: ["kitty", "dolphin", "firefox", "yapfast"]
     property bool dockAutohide: true
@@ -152,6 +153,15 @@ Item {
         watchChanges: true
         onFileChanged: reload()
         onTextChanged: root.animationStyle = (text() || "slide").trim() === "popin" ? "popin" : "slide"
+    }
+
+    FileView {
+        id: uiModeState
+        path: root.cfgRoot + "/ui_mode"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onTextChanged: root.uiMode = (text() || "cleamshin").trim() === "windows" ? "windows" : "cleamshin"
     }
 
     FileView {
@@ -384,6 +394,11 @@ Item {
     function setAnimationStyle(style) {
         root.animationStyle = style;
         animationStyleState.setText(style + "\n");
+    }
+
+    function setUiMode(mode) {
+        root.uiMode = mode;
+        uiModeState.setText(mode + "\n");
     }
 
     function setDockEnabled(enabled) {

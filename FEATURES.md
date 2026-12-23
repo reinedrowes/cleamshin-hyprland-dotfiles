@@ -42,6 +42,8 @@ Thirty (and more) things this setup does.
 27. Waybar backend (switchable) with a matching rice, three separated pills, and a control-center button.
 28. Bar backend toggle (`Win+Shift+B`), with the island appearing only for its menu when Waybar is active.
 29. Idle-inhibitor toggle, media, network, brightness and temperature in Waybar.
+30. Windows 11 taskbar mode for Waybar (Settings -> Waybar): centered clock, start button, tray and Windows-style hover pills.
+31. Waybar positions: top, bottom, left or right.
 
 ## System, settings and apps
 

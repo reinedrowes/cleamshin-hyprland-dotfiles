@@ -185,6 +185,10 @@ cleamshin-settings theme dusk
 Colors are synchronized to the island, rofi, kitty, mako, Waybar and
 hyprlock. Wallpaper engine is switchable between awww and a Quickshell layer.
 
+Waybar can be switched to a **Windows 11 taskbar** look (Settings → Waybar →
+Windows 11 style): it moves to the bottom, uses a Windows-style config and
+CSS, and the island automatically steps aside.
+
 ## Layout
 
 ```

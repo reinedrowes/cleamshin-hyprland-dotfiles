@@ -15,6 +15,8 @@ Item {
     property bool nightOn: false
     property bool nightAvailable: false
     property bool caffeineOn: false
+    property bool dndOn: false
+    property bool dndAvailable: false
     readonly property bool gameMode: Theme.gameMode
     property real brightness: 0
     property bool brightnessAvailable: false
@@ -44,6 +46,8 @@ Item {
         nightAvailable = out.nightAvailable === "1";
         nightOn = out.night === "1";
         caffeineOn = out.caffeine === "1";
+        dndAvailable = out.dndAvailable === "1";
+        dndOn = out.dnd === "1";
     }
 
     function toggleService(kind) {
@@ -229,6 +233,14 @@ Item {
                         sub: root.caffeineOn ? "Awake" : "Off"
                         active: root.caffeineOn
                         onToggled: root.toggleService("caffeine")
+                    }
+
+                    ToggleTile {
+                        available: root.dndAvailable
+                        label: "Do not disturb"
+                        sub: root.dndOn ? "On" : (root.dndAvailable ? "Off" : "Unavailable")
+                        active: root.dndOn
+                        onToggled: root.toggleService("dnd")
                     }
                 }
             }

@@ -1,0 +1,96 @@
+{
+    "layer": "top",
+    "position": "bottom",
+    "height": 48,
+    "margin-top": 0,
+    "margin-bottom": 0,
+    "margin-left": 0,
+    "margin-right": 0,
+    "spacing": 6,
+
+    "modules-left": ["custom/start", "hyprland/workspaces"],
+    "modules-center": ["clock"],
+    "modules-right": ["custom/weather", "tray", "network", "pulseaudio", "battery", "custom/night", "custom/dnd", "custom/control"],
+
+    "custom/start": {
+        "format": "\uf17a",
+        "tooltip": false,
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/rofi/launch.sh"
+    },
+
+    "hyprland/workspaces": {
+        "format": "{icon}",
+        "on-click": "activate",
+        "on-click-right": "close",
+        "all-outputs": false,
+        "persistent-workspaces": {
+            "*": 10
+        },
+        "format-icons": {
+            "active": "\uf111",
+            "default": "\uf10c",
+            "empty": "\uf10c",
+            "urgent": "\uf111"
+        }
+    },
+
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip-format": "<tt>{calendar}</tt>"
+    },
+
+    "custom/weather": {
+        "format": "\uf185 {}",
+        "exec": "curl -s --max-time 8 'wttr.in/?format=%t'",
+        "interval": 1800,
+        "tooltip": false
+    },
+
+    "network": {
+        "format-wifi": "\uf1eb",
+        "format-ethernet": "\uf0ac",
+        "format-disconnected": "\uf05e",
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)",
+        "on-click": "kitty -e nmtui",
+        "on-click-right": "nm-connection-editor"
+    },
+
+    "pulseaudio": {
+        "format": "\uf028 {volume}%",
+        "format-muted": "\uf026",
+        "tooltip": false,
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-scroll-up": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+",
+        "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    },
+
+    "battery": {
+        "format": "\uf240 {capacity}%",
+        "states": {
+            "warning": 20,
+            "critical": 10
+        }
+    },
+
+    "tray": {
+        "spacing": 8
+    },
+
+    "custom/night": {
+        "format": "\uf186",
+        "tooltip-format": "Night light",
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/hypr/scripts/toggles.sh nightlight"
+    },
+
+    "custom/dnd": {
+        "format": "\uf0f3",
+        "tooltip-format": "Do not disturb",
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/hypr/scripts/dnd.sh toggle"
+    },
+
+    "custom/control": {
+        "format": "\uf1de",
+        "tooltip": false,
+        "on-click": "qs ipc -c cleamshin call cleamshin toggleMenu"
+    }
+}
