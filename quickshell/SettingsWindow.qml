@@ -21,6 +21,22 @@ FloatingWindow {
     implicitWidth: 560
     implicitHeight: 580
 
+    // Start every open on the main page so the page reveal animations
+    // (including the About wordmark and the Island page) replay each time.
+    onSettingsOpenChanged: {
+        if (!settingsOpen)
+            closeResetTimer.restart();
+    }
+
+    Timer {
+        id: closeResetTimer
+        interval: 400
+        onTriggered: {
+            if (!win.settingsOpen)
+                win.go("main");
+        }
+    }
+
     function go(page) {
         win.page = page;
         win.search = "";
