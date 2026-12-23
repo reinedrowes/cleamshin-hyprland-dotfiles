@@ -2,15 +2,16 @@
 # Switches the Cleamshin theme everywhere:
 #   Hyprland borders, wallpaper, rofi colors, kitty colors (matugen),
 #   mako notifications, island palette (live).
-# Usage: theme-set.sh <aurora|blossom|dusk|frost|horizon> [--no-reload] [--no-wallpaper]
+# Usage: theme-set.sh <theme> [--no-reload] [--no-wallpaper]
 set -uo pipefail
 
 BASE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 name="${1:-}"
 CONF="$BASE/hypr/themes/$name.lua"
 
+available=$(cd "$BASE/hypr/themes" 2>/dev/null && ls *.lua 2>/dev/null | sed 's/\.lua$//' | paste -sd'|')
 if [ -z "$name" ] || [ ! -f "$CONF" ]; then
-    echo "usage: $0 <aurora|blossom|dusk|frost|horizon> [--no-reload] [--no-wallpaper]" >&2
+    echo "usage: $0 <${available:-aurora}> [--no-reload] [--no-wallpaper]" >&2
     exit 1
 fi
 shift || true

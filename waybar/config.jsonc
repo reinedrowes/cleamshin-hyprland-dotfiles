@@ -55,9 +55,9 @@
     },
 
     "image#logo": {
-        "path": "/home/reined/cleamshin/assets/logo.png",
+        "exec": "printf '%s' \"${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/assets/logo.png\"",
         "size": 18,
-        "on-click": "$HOME/.config/cleamshin/rofi/launch.sh"
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/rofi/launch.sh"
     },
 
     "network": {
@@ -120,7 +120,7 @@
     "custom/theme": {
         "format": "\uf1fc",
         "tooltip": false,
-        "on-click": "$HOME/.config/cleamshin/hypr/scripts/theme-menu.sh"
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/hypr/scripts/theme-menu.sh"
     },
 
     "idle_inhibitor": {
@@ -136,13 +136,13 @@
     "custom/screenshot": {
         "format": "\uf030",
         "tooltip": false,
-        "on-click": "$HOME/.config/cleamshin/hypr/scripts/screenshot.sh region"
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/hypr/scripts/screenshot.sh region"
     },
 
     "custom/lock": {
         "format": "\uf023",
         "tooltip": false,
-        "on-click": "$HOME/.config/cleamshin/hypr/scripts/lock.sh"
+        "on-click": "${XDG_CONFIG_HOME:-$HOME/.config}/cleamshin/hypr/scripts/lock.sh"
     },
 
     "custom/control": {
@@ -154,6 +154,6 @@
     "custom/power": {
         "format": "\uf011",
         "tooltip": false,
-        "on-click": "wlogout -l $HOME/.config/wlogout/layout -C $HOME/.config/wlogout/style.css -b 5 -m 64"
+        "on-click": "wlogout -l ${XDG_CONFIG_HOME:-$HOME/.config}/wlogout/layout -C ${XDG_CONFIG_HOME:-$HOME/.config}/wlogout/style.css -b 5 -m 64"
     }
 }

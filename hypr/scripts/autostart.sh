@@ -39,6 +39,7 @@ if have hypridle; then
 fi
 
 # Waybar, when it is the selected bar backend
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ "$(cat "$BASE/bar_backend" 2>/dev/null)" = "waybar" ] && have waybar; then
-    waybar -c "$HOME/.config/waybar/config.jsonc" -s "$HOME/.config/waybar/style.css" >/dev/null 2>&1 &
+    waybar -c "$config_dir/waybar/config.jsonc" -s "$config_dir/waybar/style.css" >/dev/null 2>&1 &
 fi

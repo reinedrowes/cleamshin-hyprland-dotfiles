@@ -10,4 +10,4 @@ sel=$(cliphist list | rofi -dmenu -display-columns 2 \
     -p "Clipboard")
 
 [ -n "$sel" ] || exit 0
-printf '%s' "$sel" | cliphist decode | wl-copy
+printf '%s\n' "$sel" | cliphist decode | wl-copy

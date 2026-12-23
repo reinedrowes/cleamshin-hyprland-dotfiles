@@ -33,8 +33,11 @@ if [ -r /etc/os-release ]; then
     distro=$(sh -c '. /etc/os-release; printf "%s" "${PRETTY_NAME:-${NAME:-Linux}}"')
     distro_id=$(sh -c '. /etc/os-release; printf "%s" "${ID:-linux}"')
 fi
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/cleamshin"
 distro_logo=""
-for f in "$BASE"/assets/distro-logo.*; do
+# install.sh pins the detected distro logo under the data dir so the git
+# checkout stays clean; fall back to the bundled asset.
+for f in "$data_dir"/distro-logo.* "$BASE"/assets/distro-logo.*; do
     [ -f "$f" ] && distro_logo="$f" && break
 done
 

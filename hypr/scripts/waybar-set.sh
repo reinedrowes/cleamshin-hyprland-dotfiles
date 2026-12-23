@@ -4,7 +4,7 @@
 BASE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 WB="${XDG_CONFIG_HOME:-$HOME/.config}/waybar"
 
-[ -d "$WB" ] || exit 0
+mkdir -p "$WB"
 
 separated=$(tr -d '[:space:]' < "$BASE/waybar_separated" 2>/dev/null)
 separated=${separated:-1}
@@ -17,8 +17,17 @@ esac
 
 position=$(tr -d '[:space:]' < "$BASE/waybar_position" 2>/dev/null)
 position=${position:-top}
-if [ -f "$WB/config.jsonc" ]; then
-    sed -i "s/\"position\": *\"[a-z]*\"/\"position\": \"$position\"/" "$WB/config.jsonc"
+
+# Render the Waybar config from the repo copy instead of editing a symlink
+# in place: `sed -i` would replace the symlink with a regular file and the
+# next install would back it up, leaving ~/.config/waybar/config.jsonc
+# drifting away from the repo.
+if [ -f "$BASE/waybar/config.jsonc" ]; then
+    tmp=$(mktemp "$WB/config.jsonc.XXXXXX")
+    sed "s/\"position\": *\"[a-z]*\"/\"position\": \"$position\"/" \
+        "$BASE/waybar/config.jsonc" > "$tmp"
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$WB/config.jsonc"
 fi
 
 {

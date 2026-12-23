@@ -1,69 +1,56 @@
 #!/usr/bin/env bash
-# Cycle through the Cleamshin themes: aurora -> frost -> blossom -> dusk -> ember
-set -e
+# Cycles through the Cleamshin themes.
+# Lua config (Hyprland 0.55+): delegates to theme-set.sh.
+# Legacy .conf config: updates hypr/legacy-conf/hyprland.conf.
+set -u
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-CONF="$ROOT/hypr/hyprland.conf"
-THEME_FILE_DIR="$ROOT/hypr/themes"
-ROFI_CONF="$ROOT/rofi/config"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 CURRENT_THEME_FILE="$ROOT/current_theme"
 
-THEMES=(aurora frost blossom dusk ember)
+current=$(tr -d '[:space:]' < "$CURRENT_THEME_FILE" 2>/dev/null)
+current=${current:-aurora}
 
-get_current() {
-    if [ -f "$CURRENT_THEME_FILE" ]; then
-        cat "$CURRENT_THEME_FILE"
+next_theme() { # next_theme <dir> <ext> <current>
+    local dir="$1" ext="$2" cur="$3"
+    local -a names=()
+    local f
+
+    for f in "$dir"/*."$ext"; do
+        [ -f "$f" ] || continue
+        names+=("$(basename "$f" ".$ext")")
+    done
+    [ "${#names[@]}" -gt 0 ] || return 1
+
+    local i found=-1
+    for i in "${!names[@]}"; do
+        if [ "${names[$i]}" = "$cur" ]; then
+            found=$i
+            break
+        fi
+    done
+
+    if [ "$found" -ge 0 ]; then
+        printf '%s\n' "${names[$(((found + 1) % ${#names[@]}))]}"
     else
-        grep -oP 'source = \K\S+' "$CONF" | xargs basename | sed 's/\.conf$//'
+        printf '%s\n' "${names[0]}"
     fi
 }
 
-rgb_to_hex() {
-    local rgb="$1"
-    if [[ "$rgb" =~ rgb\(([0-9]+),\ *([0-9]+),\ *([0-9]+)\) ]]; then
-        echo "#$(printf '%02x%02x%02x' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")"
-    else
-        echo "#000000"
-    fi
-}
-
-get_var() {
-    local file="$1" var="$2"
-    sed -n "s/^[$]${var} *= *//p" "$file" | head -1
-}
-
-generate_rofi_config() {
-    local theme="$1"
-    local tfile="$THEME_FILE_DIR/$theme.conf"
-    {
-        echo "*background $(rgb_to_hex "$(get_var "$tfile" bg)")"
-        echo "*foreground $(rgb_to_hex "$(get_var "$tfile" fg)")"
-        echo "*accent $(rgb_to_hex "$(get_var "$tfile" accent)")"
-        echo "*activewindowbackground $(rgb_to_hex "$(get_var "$tfile" accent)")"
-        echo "*urgentwindowforeground $(rgb_to_hex "$(get_var "$tfile" danger)")"
-    } > "$ROFI_CONF"
-}
-
-current="$(get_current)"
-next=""
-idx=-1
-for i in "${!THEMES[@]}"; do
-    if [ "${THEMES[$i]}" = "$current" ]; then idx=$i; break; fi
-done
-if [ "$idx" -ge 0 ]; then
-    next="${THEMES[$(( (idx + 1) % ${#THEMES[@]} ))]}"
-fi
-if [ -z "$next" ]; then
-    echo "Already on last theme: $current"
-    exit 0
+if [ -f "$ROOT/hypr/hyprland.lua" ]; then
+    next=$(next_theme "$ROOT/hypr/themes" lua "$current") || exit 0
+    exec "$ROOT/hypr/scripts/theme-set.sh" "$next"
 fi
 
-sed -i "s|^source = .*/hypr/themes/[a-z]*\.conf|source = $ROOT/hypr/themes/$next.conf|" "$CONF"
-echo "$next" > "$CURRENT_THEME_FILE"
-generate_rofi_config "$next"
+# Legacy .conf setup
+CONF="$ROOT/hypr/legacy-conf/hyprland.conf"
+[ -f "$CONF" ] || { echo "no Hyprland config found" >&2; exit 1; }
 
-if command -v hyprctl >/dev/null 2>&1 && hyprctl socket >/dev/null 2>&1; then
-    hyprctl reload
+next=$(next_theme "$ROOT/hypr/legacy-conf/themes" conf "$current") || exit 0
+sed -i "s|^source = .*/themes/.*\.conf|source = ~/.config/cleamshin/hypr/legacy-conf/themes/$next.conf|" "$CONF"
+printf '%s\n' "$next" > "$CURRENT_THEME_FILE"
+
+if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
+    hyprctl reload >/dev/null 2>&1 || true
 fi
 
 echo "Theme switched to $next"

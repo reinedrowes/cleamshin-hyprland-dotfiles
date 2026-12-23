@@ -2,7 +2,8 @@
 -- https://wiki.hypr.land/configuring/core/binds/
 
 local home = os.getenv("HOME") or ""
-local cfg = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/cleamshin"
+local config_home = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
+local cfg = config_home .. "/cleamshin"
 local scripts = cfg .. "/hypr/scripts"
 local rofi = cfg .. "/rofi"
 
@@ -28,7 +29,7 @@ hl.bind(mod .. " + W", hl.dsp.exec_cmd("qs ipc -c cleamshin call cleamshin openI
 
 -- Island settings / dock
 hl.bind(mod .. " + SHIFT + comma", hl.dsp.exec_cmd("qs ipc -c cleamshin call cleamshin toggleSettings"))
-hl.bind(mod .. " + SHIFT + D", hl.dsp.exec_cmd("qs ipc -c cleamshin call cleamshin toggleDock"))
+hl.bind(mod .. " + CTRL + D", hl.dsp.exec_cmd("qs ipc -c cleamshin call cleamshin toggleDock"))
 
 -- Rofi launcher (grid) - toggles open/closed
 hl.bind(mod .. " + A", hl.dsp.exec_cmd(rofi .. "/launch.sh"))
@@ -53,7 +54,7 @@ hl.bind(mod .. " + SHIFT + Space", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mod .. " + D", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mod .. " + SHIFT + D", hl.dsp.window.center())
 hl.bind(mod .. " + Y", hl.dsp.window.pseudo())
-hl.bind(mod .. " + P", hl.dsp.exec_cmd("wlogout -l $HOME/.config/wlogout/layout -C $HOME/.config/wlogout/style.css -b 5 -c 16 -r 16 -m 64"))
+hl.bind(mod .. " + P", hl.dsp.exec_cmd("wlogout -l '" .. config_home .. "/wlogout/layout' -C '" .. config_home .. "/wlogout/style.css' -b 5 -c 16 -r 16 -m 64"))
 hl.bind(mod .. " + O", hl.dsp.layout("togglesplit"))
 hl.bind(mod .. " + L", hl.dsp.exec_cmd(scripts .. "/lock.sh"))
 hl.bind(mod .. " + CTRL + L", hl.dsp.exec_cmd(scripts .. "/lock.sh"))
@@ -79,8 +80,9 @@ for dir, amount in pairs(resizes) do
     hl.bind(mod .. " + CTRL + " .. dir, hl.dsp.window.resize(amount), { repeating = true })
 end
 
--- Vim-style aliases (J/K/L/H)
-local vimKeys = { H = "left", L = "right", J = "down" }
+-- Vim-style aliases (H/J). K opens the keybinds menu and L locks the
+-- session, so they are not reused for focus.
+local vimKeys = { H = "left", J = "down" }
 for key, dir in pairs(vimKeys) do
     hl.bind(mod .. " + " .. key, hl.dsp.focus({ direction = dir }))
     hl.bind(mod .. " + SHIFT + " .. key, hl.dsp.window.move({ direction = dir }))

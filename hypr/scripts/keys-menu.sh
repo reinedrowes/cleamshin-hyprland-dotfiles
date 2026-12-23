@@ -27,7 +27,7 @@ printf '%s\n' \
     "Super + Shift + T      Theme picker" \
     "Super + K              Keybinds menu" \
     "Super + Shift + comma  Settings" \
-    "Super + arrows / HJL   Focus" \
+    "Super + arrows / HJ   Focus" \
     "Super + Shift + arrows Move window" \
     "Super + Ctrl + arrows  Resize window" \
     "Super + 1..0           Workspaces" \

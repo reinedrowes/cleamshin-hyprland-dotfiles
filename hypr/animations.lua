@@ -18,14 +18,10 @@ hl.animation({ leaf = "border",      enabled = true, speed = 1,    bezier = "lin
 -- borderangle loop disabled: it repaints forever and heats the GPU
 hl.animation({ leaf = "borderangle", enabled = false })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6,    bezier = "wind",   style = "popin 90%" })
-hl.animation({ leaf = "layersIn",    enabled = true, speed = 6,    bezier = "winIn",  style = "popin 90%" })
-hl.animation({ leaf = "layersOut",   enabled = true, speed = 5,    bezier = "winOut", style = "popin 90%" })
 hl.animation({ leaf = "workspaces",  enabled = true, speed = 5,    bezier = "wind" })
 hl.animation({ leaf = "fadeIn",      enabled = true, speed = 1.73, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.46, bezier = "almostLinear" })
 hl.animation({ leaf = "fade",        enabled = true, speed = 3.03, bezier = "almostLinear" })
-
-hl.config({ dwindle = { preserve_split = true } })
 
 -- Layer surfaces (bar, rofi, notifications) fade in/out smoothly,
 -- e.g. when coming back from the lock screen.
