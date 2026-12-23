@@ -1113,87 +1113,106 @@ FloatingWindow {
                 Column {
                     id: systemCol
                     width: parent.width
-                    spacing: 4
+                    spacing: 10
 
-                    SectionLabel { text: "DEVICE" }
-
+                    // One UI style device hero card
                     Rectangle {
                         width: parent.width
-                        radius: 16
+                        radius: 28
                         color: Theme.bgAlt
-                        border.width: 1
-                        border.color: Theme.border
-                        implicitHeight: deviceColumn.height + 24
+                        implicitHeight: deviceColumn.height + 40
 
                         Column {
                             id: deviceColumn
-                            width: parent.width - 24
+                            width: parent.width - 40
                             anchors.centerIn: parent
-                            spacing: 8
+                            spacing: 16
 
                             Row {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                spacing: 14
+                                width: parent.width
+                                spacing: 16
 
-                                Image {
-                                    width: 110
-                                    height: 88
-                                    sourceSize.width: 220
-                                    sourceSize.height: 176
-                                    source: DeviceInfo.deviceImage.length > 0 ? "file://" + DeviceInfo.deviceImage : ""
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    smooth: true
+                                Rectangle {
+                                    width: 116
+                                    height: 100
+                                    radius: 24
+                                    color: Theme.hover
+
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        source: DeviceInfo.deviceImage.length > 0 ? "file://" + DeviceInfo.deviceImage : ""
+                                        sourceSize.width: 220
+                                        sourceSize.height: 180
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        smooth: true
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: DeviceInfo.deviceImage.length === 0
+                                        text: "\uf03e"
+                                        font.family: win.uiFont
+                                        font.pixelSize: 24
+                                        color: Theme.muted
+                                    }
                                 }
 
                                 Column {
+                                    width: parent.width - 132
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 3
+                                    spacing: 6
 
-                                    Row {
-                                        spacing: 8
+                                    Text {
+                                        width: parent.width
+                                        text: DeviceInfo.product.length > 0 ? DeviceInfo.product : "Unknown machine"
+                                        elide: Text.ElideRight
+                                        font.family: win.uiFont
+                                        font.pixelSize: 18
+                                        font.weight: Font.Bold
+                                        color: Theme.fg
+                                    }
 
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: DeviceInfo.product.length > 0 ? DeviceInfo.product : "Unknown machine"
-                                            font.family: win.uiFont
-                                            font.pixelSize: 14
-                                            font.weight: Font.DemiBold
-                                            color: Theme.fg
-                                        }
+                                    Rectangle {
+                                        width: distroRow.width + 16
+                                        height: 24
+                                        radius: 12
+                                        color: Theme.accentSoft
+                                        visible: DeviceInfo.distro.length > 0
 
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 22
-                                            height: 22
-                                            radius: width / 2
-                                            color: "transparent"
-                                            border.width: 1
-                                            border.color: Theme.accent
-                                            visible: DeviceInfo.distroLogo.length > 0
+                                        Row {
+                                            id: distroRow
+                                            anchors.centerIn: parent
+                                            spacing: 5
 
                                             Image {
-                                                anchors.centerIn: parent
-                                                width: 14
-                                                height: 14
-                                                sourceSize.width: 28
-                                                sourceSize.height: 28
+                                                width: 12
+                                                height: 12
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                visible: DeviceInfo.distroLogo.length > 0
                                                 source: DeviceInfo.distroLogo.length > 0 ? "file://" + DeviceInfo.distroLogo : ""
+                                                sourceSize.width: 24
+                                                sourceSize.height: 24
                                                 fillMode: Image.PreserveAspectFit
                                                 smooth: true
+                                            }
+
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: DeviceInfo.distro
+                                                font.family: win.uiFont
+                                                font.pixelSize: 9
+                                                font.weight: Font.DemiBold
+                                                color: Theme.accent
                                             }
                                         }
                                     }
 
                                     Text {
-                                        text: DeviceInfo.distro
-                                        font.family: win.uiFont
-                                        font.pixelSize: 11
-                                        color: Theme.accent
-                                    }
-
-                                    Text {
+                                        width: parent.width
                                         text: DeviceInfo.vendor + (DeviceInfo.host.length > 0 ? "  ·  " + DeviceInfo.host : "")
+                                        elide: Text.ElideRight
                                         font.family: win.uiFont
                                         font.pixelSize: 9
                                         color: Theme.muted
@@ -1209,32 +1228,98 @@ FloatingWindow {
 
                             Column {
                                 width: parent.width
-                                spacing: 6
+                                spacing: 2
 
-                                InfoLine { label: "Type"; value: DeviceInfo.chassis }
-                                InfoLine { label: "Model"; value: DeviceInfo.product + (DeviceInfo.version.length > 0 ? "  ·  " + DeviceInfo.version : "") }
-                                InfoLine { label: "Firmware"; value: (DeviceInfo.biosVendor + " " + DeviceInfo.biosVersion).trim() + (DeviceInfo.biosDate.length > 0 ? "  ·  " + DeviceInfo.biosDate : "") }
-                                InfoLine { label: "Board"; value: DeviceInfo.board }
-                                InfoLine { label: "CPU"; value: DeviceInfo.cpu + (DeviceInfo.cores > 0 ? "  ·  " + DeviceInfo.cores + " threads" : "") }
-                                InfoLine { label: "GPU"; value: DeviceInfo.gpu }
-                                InfoLine { label: "Memory"; value: DeviceInfo.memory > 0 ? DeviceInfo.memory + " GB" : "-" }
-                                InfoLine { label: "Kernel"; value: DeviceInfo.kernel }
-                                InfoLine { label: "Battery"; value: UPower.displayDevice.isLaptopBattery ? Math.round(UPower.displayDevice.percentage) + "%  ·  " + (UPower.onBattery ? "On battery" : "Plugged in") : "-" }
+                                InfoLine { label: "Type"; value: DeviceInfo.chassis; labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Model"; value: DeviceInfo.product + (DeviceInfo.version.length > 0 ? "  ·  " + DeviceInfo.version : ""); labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Firmware"; value: (DeviceInfo.biosVendor + " " + DeviceInfo.biosVersion).trim() + (DeviceInfo.biosDate.length > 0 ? "  ·  " + DeviceInfo.biosDate : ""); labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Board"; value: DeviceInfo.board; labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "CPU"; value: DeviceInfo.cpu + (DeviceInfo.cores > 0 ? "  ·  " + DeviceInfo.cores + " threads" : ""); labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "GPU"; value: DeviceInfo.gpu; labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Memory"; value: DeviceInfo.memory > 0 ? DeviceInfo.memory + " GB" : "-"; labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Kernel"; value: DeviceInfo.kernel; labelSize: 10; valueSize: 11; rowHeight: 24 }
+                                InfoLine { label: "Battery"; value: UPower.displayDevice.isLaptopBattery ? Math.round(UPower.displayDevice.percentage) + "%  ·  " + (UPower.onBattery ? "On battery" : "Plugged in") : "-"; labelSize: 10; valueSize: 11; rowHeight: 24 }
                             }
                         }
                     }
 
-                    SettingRow {
-                        title: "Device picture"
-                        sub: "Image in the Devices tab"
-                        glyph: "\uf03e"
-                        bubbleColor: Theme.accent2
+                    // Device picture row
+                    Rectangle {
+                        width: parent.width
+                        radius: 24
+                        color: Theme.bgAlt
+                        implicitHeight: 78
 
-                        SettingChip {
-                            text: "Choose"
-                            onClicked: {
-                                win.run("device-picture.sh");
-                                devicePictureRefresh.restart();
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 18
+                            anchors.rightMargin: 16
+                            spacing: 14
+
+                            Rectangle {
+                                width: 42
+                                height: 42
+                                radius: 16
+                                color: Theme.accentSoft
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\uf03e"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 16
+                                    color: Theme.accent
+                                }
+                            }
+
+                            ColumnLayout {
+                                spacing: 1
+
+                                Text {
+                                    text: "Device picture"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    color: Theme.fg
+                                }
+
+                                Text {
+                                    text: "Shown on the device card"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 9
+                                    color: Theme.muted
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                width: 86
+                                height: 34
+                                radius: 17
+                                color: chooseHover.hovered ? Theme.accent : Theme.hover
+                                Behavior on color { ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Choose"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                    color: chooseHover.hovered ? Theme.accentText : Theme.fg
+                                }
+
+                                HoverHandler {
+                                    id: chooseHover
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        win.run("device-picture.sh");
+                                        devicePictureRefresh.restart();
+                                    }
+                                }
                             }
                         }
                     }
@@ -1245,26 +1330,72 @@ FloatingWindow {
                         onTriggered: DeviceInfo.reload()
                     }
 
-                    SectionLabel { text: "POWER" }
+                    // Power profile
+                    Rectangle {
+                        width: parent.width
+                        radius: 24
+                        color: Theme.bgAlt
+                        implicitHeight: powerColumn.height + 34
 
-                    SettingRow {
-                        title: "Power profile"
-                        sub: "Battery / performance mode"
-                        glyph: "\uf0e7"
-                        bubbleColor: Theme.accent
+                        Column {
+                            id: powerColumn
+                            width: parent.width - 34
+                            anchors.centerIn: parent
+                            spacing: 12
 
-                        Repeater {
-                            model: [
-                                { label: "Saver", value: PowerProfile.PowerSaver },
-                                { label: "Balanced", value: PowerProfile.Balanced },
-                                { label: "Performance", value: PowerProfile.Performance },
-                            ]
+                            Column {
+                                spacing: 1
 
-                            delegate: SettingChip {
-                                required property var modelData
-                                text: modelData.label
-                                selected: PowerProfiles.profile === modelData.value
-                                onClicked: PowerProfiles.profile = modelData.value
+                                Text {
+                                    text: "Power profile"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    color: Theme.fg
+                                }
+
+                                Text {
+                                    text: "Battery / performance mode"
+                                    font.family: win.uiFont
+                                    font.pixelSize: 9
+                                    color: Theme.muted
+                                }
+                            }
+
+                            Row {
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { label: "Saver", value: PowerProfile.PowerSaver },
+                                        { label: "Balanced", value: PowerProfile.Balanced },
+                                        { label: "Performance", value: PowerProfile.Performance },
+                                    ]
+
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: (powerColumn.width - 16) / 3
+                                        height: 42
+                                        radius: 21
+                                        color: PowerProfiles.profile === modelData.value ? Theme.accent : Theme.hover
+                                        Behavior on color { ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            font.family: win.uiFont
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                            color: PowerProfiles.profile === modelData.value ? Theme.accentText : Theme.muted
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: PowerProfiles.profile = modelData.value
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1708,16 +1839,19 @@ FloatingWindow {
         id: line
         property string label: ""
         property string value: ""
+        property real labelSize: 8
+        property real valueSize: 9
+        property real rowHeight: 16
 
         width: parent.width
-        height: 16
+        height: line.rowHeight
 
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: line.label
             font.family: win.uiFont
-            font.pixelSize: 8
+            font.pixelSize: line.labelSize
             color: Theme.muted
         }
 
@@ -1729,7 +1863,7 @@ FloatingWindow {
             text: line.value
             elide: Text.ElideRight
             font.family: win.uiFont
-            font.pixelSize: 9
+            font.pixelSize: line.valueSize
             color: Theme.fg
         }
     }
