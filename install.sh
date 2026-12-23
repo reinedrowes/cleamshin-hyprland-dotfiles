@@ -109,16 +109,18 @@ link() { # link <source> <target>
 # Packages installed by --install-deps. Keep this list in sync with README.md.
 PACMAN_PKGS=(
     # core
-    hyprland quickshell rofi-wayland kitty xdg-utils python
+    hyprland quickshell rofi kitty xdg-utils python
     ttf-jetbrains-mono-nerd noto-fonts fish
     # bar, lock, screenshots, clipboard
-    waybar wlogout hyprlock hypridle grim slurp wl-clipboard cliphist
+    waybar hyprlock hypridle grim slurp wl-clipboard cliphist
     brightnessctl playerctl curl fastfetch
     # desktop integration
     networkmanager bluez bluez-utils polkit-gnome
     xdg-desktop-portal-hyprland
 )
-AUR_PKGS=(matugen awww)
+# wlogout is not in the official repos; rofi-wayland is an AUR alternative
+# to the rofi package above.
+AUR_PKGS=(matugen awww wlogout)
 
 install_deps() {
     if ! have pacman; then
@@ -140,8 +142,8 @@ install_deps() {
     local p
     for p in "${PACMAN_PKGS[@]}"; do
         pacman -Qq "$p" >/dev/null 2>&1 && continue
-        # A plain rofi install already provides the binary; don't force a swap.
-        if [ "$p" = "rofi-wayland" ] && pacman -Qq rofi >/dev/null 2>&1; then
+        # rofi-wayland (AUR) provides the same binary as rofi; don't force a swap.
+        if [ "$p" = "rofi" ] && pacman -Qq rofi-wayland >/dev/null 2>&1; then
             continue
         fi
         pkgs+=("$p")

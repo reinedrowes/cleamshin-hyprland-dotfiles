@@ -17,44 +17,69 @@ See [FEATURES.md](FEATURES.md) for the full feature list.
 
 ## Requirements
 
-Works on **Arch Linux** and close Arch-based distros (EndeavourOS, CachyOS, …)
-with Hyprland 0.55+.
+- **Arch Linux** or a close Arch-based distro (EndeavourOS, CachyOS, Garuda, …)
+- **Hyprland 0.55+** - the config uses Hyprland's Lua configuration
+- A Wayland session and the usual Arch tooling (`pacman`, `git`, `sudo`)
 
 > **Not supported:** Manjaro and Artix. Manjaro's delayed repos and tooling
 > diverge too much, and Artix has no systemd, which several scripts rely on
 > (`systemctl`, `systemd-inhibit`, `loginctl`, the polkit agent).
 
+The easiest way to get everything is the installer - see [Install](#install):
+
 ```bash
-# core
-sudo pacman -S hyprland quickshell rofi-wayland kitty xdg-utils python \
-    ttf-jetbrains-mono-nerd noto-fonts fish xdg-desktop-portal-hyprland
-
-# colors / wallpaper / bar (AUR packages - use yay/paru)
-yay -S matugen awww                               # or swww/hyprpaper from pacman
-
-# optional but recommended
-sudo pacman -S waybar wlogout hyprlock hypridle \
-    grim slurp wl-clipboard cliphist brightnessctl \
-    networkmanager bluez bluez-utils polkit-gnome \
-    playerctl curl fastfetch
-
-# Rust tools
-sudo pacman -S rust                               # or: rustup
+./install.sh --install-deps
 ```
 
-`matugen` and `awww` are AUR packages, so install an AUR helper first
-(`sudo pacman -S --needed base-devel git && yay` or `paru`).
+It installs the packages below with `pacman` (AUR packages through
+`yay`/`paru`), installs Rust if `cargo` is missing, and enables
+NetworkManager and Bluetooth.
+
+### Packages
+
+| What | Packages |
+| ---- | -------- |
+| Core | `hyprland` `quickshell` `rofi` `kitty` `xdg-utils` `python` `fish` `xdg-desktop-portal-hyprland` |
+| Fonts | `ttf-jetbrains-mono-nerd` `noto-fonts` |
+| Themes / wallpaper / logout (AUR) | `matugen` `awww` `wlogout` (or `swww`/`hyprpaper`) |
+| Bar, lock, screenshots, clipboard | `waybar` `hyprlock` `hypridle` `grim` `slurp` `wl-clipboard` `cliphist` `brightnessctl` `playerctl` `curl` `fastfetch` |
+| Desktop services | `networkmanager` `bluez` `bluez-utils` `polkit-gnome` |
+| Rust tools | `rust` (or `rustup`) |
+
+To install by hand:
+
+```bash
+sudo pacman -S --needed hyprland quickshell rofi kitty xdg-utils python \
+    fish xdg-desktop-portal-hyprland ttf-jetbrains-mono-nerd noto-fonts
+
+# AUR packages (install an AUR helper first if you have none):
+#   sudo pacman -S --needed base-devel git
+#   then install yay or paru
+yay -S --needed matugen awww wlogout
+
+sudo pacman -S --needed waybar hyprlock hypridle grim slurp \
+    wl-clipboard cliphist brightnessctl playerctl curl fastfetch \
+    networkmanager bluez bluez-utils polkit-gnome
+
+sudo pacman -S --needed rust          # or: rustup default stable
+```
+
+`rofi-wayland` (AUR) works too instead of `rofi`. `awww` is the default
+wallpaper engine; the wallpaper script also falls back to `swww`,
+`hyprpaper` or `swaybg`.
 
 ## Install
 
 ```bash
 git clone https://github.com/reinedrowes/cleamshin-hyprland-dotfiles.git ~/cleamshin
 cd ~/cleamshin
-./install.sh                 # link everything and build the Rust tools
-# or: ./install.sh --install-deps   # also install packages, Rust and services
+
+./install.sh --install-deps   # packages + links + Rust tools + theme
+# or, when the dependencies are already installed:
+./install.sh
 ```
 
-Options:
+### Options
 
 | Flag | Meaning |
 | ---- | ------- |
@@ -63,15 +88,38 @@ Options:
 | `--tty-autostart` | Start Hyprland when logging in on tty1 (implies `--fish-shell`) |
 | `--no-reload` | Do not reload Hyprland while installing |
 | `--no-rust` | Skip building the Rust tools |
+| `--device-image <path>` | Folder or image for the Devices-tab picture |
 
-The installer links everything into `~/.config` (backing up existing files
-with a `.cleamshin-backup.<timestamp>` suffix), builds the Rust tools into
-`~/.local/bin`, registers the file manager as the default for directories,
-configures fish (`~/.config/fish/conf.d/cleamshin-env.fish`), and
-regenerates the theme colors. `--install-deps` needs an Arch-based system
-with `sudo` (and an AUR helper such as `yay`/`paru` for `matugen`/`awww`).
+### What the installer does
 
-Log out and back in (or run `hyprctl reload`) afterwards.
+- backs up conflicting files as `<file>.cleamshin-backup.<timestamp>` and
+  links the dotfiles into `~/.config` (see the table below)
+- builds `cleamshin-settings`, `cleamshin-files` and `cleamshin-files-gui`
+  into `~/.local/bin`
+- registers the file manager for directories and updates the desktop database
+- writes the fish PATH snippet (`~/.config/fish/conf.d/cleamshin-env.fish`)
+- regenerates the theme colors (rofi, kitty, mako, Waybar, hyprlock) and the
+  Waybar config
+
+With `--fish-shell` it also sets fish as the login shell. `--tty-autostart`
+adds the tty1 autostart and implies `--fish-shell`.
+
+### After installing
+
+- Log out and back in (or run `hyprctl reload`) so Hyprland and the island
+  pick up the new config.
+- The island starts with the session. To start it by hand:
+  `qs -n -c cleamshin &`.
+- `SUPER+SHIFT+T` theme picker · `SUPER+A` launcher · `SUPER+P` power menu ·
+  `SUPER+SHIFT+comma` settings.
+
+### Updating
+
+```bash
+cd ~/cleamshin
+git pull
+./install.sh --no-reload
+```
 
 ## What gets linked
 
