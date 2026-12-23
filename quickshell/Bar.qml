@@ -22,6 +22,9 @@ PanelWindow {
     readonly property bool onLeft: Theme.islandPosition === "left"
     readonly property bool compact: Theme.islandSize === "compact"
     readonly property bool controlMode: mode === "control"
+    readonly property bool verticalCollapsed: vertical && !expanded
+    readonly property real islandWidth: appMenuOpen ? 0 : (verticalCollapsed ? 44 : (controlMode ? 380 : (expanded ? (compact ? 680 : 720) : (compact ? 520 : 560))))
+    readonly property real islandHeight: appMenuOpen ? 0 : (verticalCollapsed ? (compact ? 360 : 410) : (controlMode ? 560 : (expanded ? (compact ? 330 : 340) : 36)))
 
     // Hidden while the app menu (rofi) is open.
     property bool appMenuOpen: false
@@ -110,7 +113,7 @@ PanelWindow {
     mask: Region {
         id: maskRegion
         item: islandMask
-        radius: 18
+        radius: bar.verticalCollapsed ? 20 : 18
     }
 
     Item {
@@ -123,8 +126,8 @@ PanelWindow {
            : (bar.atBottom ? parent.height - height - 6 : 6)
         Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
         Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
-        width: bar.appMenuOpen ? 0 : (bar.controlMode ? 380 : (bar.expanded ? (bar.compact ? 680 : 720) : (bar.compact ? 520 : 560)))
-        height: bar.appMenuOpen ? 0 : (bar.controlMode ? 560 : (bar.expanded ? (bar.compact ? 330 : 340) : 36))
+        width: bar.islandWidth
+        height: bar.islandHeight
         opacity: bar.appMenuOpen ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     }
@@ -153,11 +156,11 @@ PanelWindow {
         focus: bar.expanded
         Keys.onEscapePressed: bar.collapse()
 
-        width: bar.appMenuOpen ? 0 : (bar.controlMode ? 380 : (bar.expanded ? (bar.compact ? 680 : 720) : (bar.compact ? 520 : 560)))
-        height: bar.appMenuOpen ? 0 : (bar.controlMode ? 560 : (bar.expanded ? (bar.compact ? 330 : 340) : 36))
+        width: bar.islandWidth
+        height: bar.islandHeight
         opacity: bar.appMenuOpen ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        radius: bar.expanded ? 22 : 18
+        radius: bar.expanded ? 22 : (bar.verticalCollapsed ? 20 : 18)
         color: bar.separated && !bar.expanded ? "transparent" : Theme.surface
         border.width: bar.separated && !bar.expanded ? 0 : 1
         border.color: bar.expanded ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.35) : Theme.border
@@ -174,6 +177,7 @@ PanelWindow {
 
         // Fluent top highlight
         Rectangle {
+            visible: !bar.verticalCollapsed
             anchors {
                 top: parent.top
                 left: parent.left
@@ -190,6 +194,7 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: 3
             spacing: 0
+            visible: !bar.verticalCollapsed
 
             // ---------------- header ----------------
             RowLayout {
@@ -602,6 +607,96 @@ PanelWindow {
                     Behavior on opacity { NumberAnimation { duration: bar.expanded ? 200 : 140; easing.type: Easing.OutCubic } }
                     onThemeRequested: bar.burstTheme(name, sceneX, sceneY)
                     onCloseRequested: bar.collapse()
+                }
+            }
+        }
+
+        // Vertical collapsed layout, used when the island sits on the left/right.
+        ColumnLayout {
+            id: verticalHeader
+            anchors.fill: parent
+            anchors.margins: 7
+            spacing: 6
+            visible: bar.verticalCollapsed
+
+            IslandButton {
+                Layout.alignment: Qt.AlignHCenter
+                implicitWidth: 28
+                implicitHeight: 28
+                onClicked: Quickshell.execDetached([Theme.cfgRoot + "/rofi/launch.sh"])
+
+                Image {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    source: "file://" + Theme.cfgRoot + "/assets/logo.png"
+                    sourceSize.width: 32
+                    sourceSize.height: 32
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                }
+            }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                width: 18
+                height: 1
+                color: Theme.border
+            }
+
+            Item {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 6
+                Layout.preferredHeight: wsVertical.width
+
+                Workspaces {
+                    id: wsVertical
+                    x: 6
+                    rotation: 90
+                    transformOrigin: Item.TopLeft
+                    screen: bar.screen
+                    onSelected: bar.collapse()
+                }
+            }
+
+            Clock {
+                Layout.alignment: Qt.AlignHCenter
+                vertical: true
+                onClicked: bar.toggle("dashboard")
+            }
+
+            Item { Layout.fillHeight: true }
+
+            IslandButton {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                onClicked: bar.toggle("control")
+
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Repeater {
+                        model: [4, 9, 6]
+
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: 12
+                            height: 1.5
+                            radius: 1
+                            color: Theme.muted
+
+                            Rectangle {
+                                width: 3.5
+                                height: 3.5
+                                radius: 2
+                                x: modelData - width / 2 + 1
+                                y: -1
+                                color: parent.color
+                            }
+                        }
+                    }
                 }
             }
         }

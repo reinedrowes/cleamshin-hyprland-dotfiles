@@ -1383,13 +1383,13 @@ impl FilesApp {
         enabled: bool,
     ) -> bool {
         let (rect, resp) =
-            ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+            ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::click());
+        let circle = egui::Rounding::same(rect.width() / 2.0);
         if active {
             ui.painter()
-                .rect_filled(rect, egui::Rounding::same(7.0), ACCENT.linear_multiply(0.45));
+                .rect_filled(rect, circle, ACCENT.linear_multiply(0.45));
         } else if resp.hovered() && enabled {
-            ui.painter()
-                .rect_filled(rect, egui::Rounding::same(7.0), BORDER);
+            ui.painter().rect_filled(rect, circle, BORDER);
         }
         let color = if !enabled {
             Self::with_alpha(MUTED, 0.4)
@@ -1398,7 +1398,7 @@ impl FilesApp {
         } else {
             MUTED
         };
-        Self::draw_icon(ui.painter(), rect.shrink(6.0), icon, color);
+        Self::draw_icon(ui.painter(), rect.shrink(7.0), icon, color);
         resp.on_hover_text(tooltip).clicked() && enabled
     }
 
@@ -2054,18 +2054,25 @@ impl eframe::App for FilesApp {
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0)),
             )
             .show(ctx, |ui| {
-                // Tabs
+                // Tabs + view actions
                 let mut switch_to = None;
                 let mut close_tab = None;
                 let mut new_tab = false;
                 ui.horizontal(|ui| {
                     for n in 0..self.tabs.len() {
                         let active = n == self.active_tab;
-                        if ui
-                            .selectable_label(active, self.tab_label(n))
-                            .clicked()
-                            && !active
-                        {
+                        let button = egui::Button::new(
+                            egui::RichText::new(self.tab_label(n))
+                                .size(11.5)
+                                .color(if active { FG } else { MUTED }),
+                        )
+                        .rounding(egui::Rounding::same(14.0))
+                        .fill(if active {
+                            ACCENT.linear_multiply(0.55)
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        });
+                        if ui.add(button).clicked() && !active {
                             switch_to = Some(n);
                         }
                         if self.tabs.len() > 1
@@ -2078,25 +2085,88 @@ impl eframe::App for FilesApp {
                         }
                     }
                     if ui
-                        .add(egui::Button::new("+").frame(false))
+                        .add(
+                            egui::Button::new("+")
+                                .rounding(egui::Rounding::same(14.0))
+                                .min_size(egui::vec2(28.0, 28.0)),
+                        )
                         .on_hover_text("New tab (Ctrl+T)")
                         .clicked()
                     {
                         new_tab = true;
                     }
+
+                    if let Some(n) = switch_to {
+                        self.stash_tab();
+                        self.load_tab(n);
+                    }
+                    if let Some(n) = close_tab {
+                        self.close_tab(n);
+                    }
+                    if new_tab {
+                        self.new_tab();
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if Self::icon_button(ui, Icon::Menu, "Preview", self.preview) {
+                            self.preview = !self.preview;
+                        }
+                        if Self::icon_button(
+                            ui,
+                            if self.grid { Icon::List } else { Icon::Grid },
+                            if self.grid { "List view" } else { "Grid view" },
+                            false,
+                        ) {
+                            self.grid = !self.grid;
+                        }
+                        if Self::icon_button(ui, Icon::Split, "Split view", self.split) {
+                            self.split = !self.split;
+                            if self.split {
+                                self.refresh_pane2();
+                            }
+                        }
+                        if Self::icon_button(ui, Icon::NewFolder, "New folder", false) {
+                            self.new_folder();
+                        }
+                        if Self::icon_button(
+                            ui,
+                            Icon::Hidden,
+                            "Show hidden files",
+                            self.show_hidden,
+                        ) {
+                            self.show_hidden = !self.show_hidden;
+                            self.refresh();
+                        }
+                        if Self::icon_button(ui, Icon::Refresh, "Refresh (F5)", false) {
+                            self.refresh();
+                            if self.split {
+                                self.refresh_pane2();
+                            }
+                        }
+                        if Self::icon_button_state(
+                            ui,
+                            Icon::Redo,
+                            "Redo (Ctrl+Shift+Z)",
+                            false,
+                            !self.redo_stack.is_empty(),
+                        ) {
+                            self.redo();
+                        }
+                        if Self::icon_button_state(
+                            ui,
+                            Icon::Undo,
+                            "Undo (Ctrl+Z)",
+                            false,
+                            !self.undo_stack.is_empty(),
+                        ) {
+                            self.undo();
+                        }
+                    });
                 });
-                if let Some(n) = switch_to {
-                    self.stash_tab();
-                    self.load_tab(n);
-                }
-                if let Some(n) = close_tab {
-                    self.close_tab(n);
-                }
-                if new_tab {
-                    self.new_tab();
-                }
 
                 ui.add_space(4.0);
+
+                // Navigation + path + search
                 ui.horizontal(|ui| {
                     if Self::icon_button(ui, Icon::Back, "Back", false) {
                         self.go_back();
@@ -2109,26 +2179,6 @@ impl eframe::App for FilesApp {
                     }
 
                     ui.add_space(4.0);
-                    if Self::icon_button_state(
-                        ui,
-                        Icon::Undo,
-                        "Undo (Ctrl+Z)",
-                        false,
-                        !self.undo_stack.is_empty(),
-                    ) {
-                        self.undo();
-                    }
-                    if Self::icon_button_state(
-                        ui,
-                        Icon::Redo,
-                        "Redo (Ctrl+Shift+Z)",
-                        false,
-                        !self.redo_stack.is_empty(),
-                    ) {
-                        self.redo();
-                    }
-
-                    ui.add_space(6.0);
 
                     // Breadcrumb / path bar
                     let crumbs: Vec<(String, PathBuf)> = {
@@ -2142,7 +2192,7 @@ impl eframe::App for FilesApp {
                             })
                             .collect()
                     };
-                    let bar_width = (ui.available_width() - 320.0).max(160.0);
+                    let bar_width = (ui.available_width() - 200.0).max(160.0);
                     egui::Frame::none()
                         .fill(CARD)
                         .rounding(egui::Rounding::same(8.0))
@@ -2230,42 +2280,6 @@ impl eframe::App for FilesApp {
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
-                            if Self::icon_button(ui, Icon::Refresh, "Refresh (F5)", false) {
-                                self.refresh();
-                                if self.split {
-                                    self.refresh_pane2();
-                                }
-                            }
-                            if Self::icon_button(
-                                ui,
-                                Icon::Hidden,
-                                "Show hidden files",
-                                self.show_hidden,
-                            ) {
-                                self.show_hidden = !self.show_hidden;
-                                self.refresh();
-                            }
-                            if Self::icon_button(ui, Icon::NewFolder, "New folder", false) {
-                                self.new_folder();
-                            }
-                            if Self::icon_button(ui, Icon::Split, "Split view", self.split) {
-                                self.split = !self.split;
-                                if self.split {
-                                    self.refresh_pane2();
-                                }
-                            }
-                            if Self::icon_button(
-                                ui,
-                                if self.grid { Icon::List } else { Icon::Grid },
-                                if self.grid { "List view" } else { "Grid view" },
-                                false,
-                            ) {
-                                self.grid = !self.grid;
-                            }
-                            if Self::icon_button(ui, Icon::Menu, "Preview", self.preview) {
-                                self.preview = !self.preview;
-                            }
-
                             let mut search_changed = false;
                             egui::Frame::none()
                                 .fill(CARD)

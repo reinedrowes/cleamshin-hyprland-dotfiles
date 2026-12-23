@@ -5,9 +5,10 @@ Item {
     id: root
     signal clicked()
     property date now: new Date()
+    property bool vertical: false
 
-    implicitWidth: col.width
-    implicitHeight: col.height
+    implicitWidth: Math.max(col.width, vertCol.width)
+    implicitHeight: Math.max(col.height, vertCol.height)
 
     Timer {
         interval: 1000
@@ -19,6 +20,7 @@ Item {
 
     Column {
         id: col
+        visible: !root.vertical
         anchors.centerIn: parent
         spacing: -2
 
@@ -36,6 +38,30 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             font.family: Theme.fontFamily
             font.pixelSize: 8
+            color: Theme.muted
+        }
+    }
+
+    Column {
+        id: vertCol
+        visible: root.vertical
+        anchors.centerIn: parent
+        spacing: -2
+
+        Text {
+            text: Qt.formatDateTime(root.now, "HH")
+            anchors.horizontalCenter: parent.horizontalCenter
+            font.family: Theme.fontFamily
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+            color: Theme.fg
+        }
+
+        Text {
+            text: Qt.formatDateTime(root.now, "mm")
+            anchors.horizontalCenter: parent.horizontalCenter
+            font.family: Theme.fontFamily
+            font.pixelSize: 11
             color: Theme.muted
         }
     }
