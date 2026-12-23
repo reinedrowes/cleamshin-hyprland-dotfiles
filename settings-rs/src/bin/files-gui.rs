@@ -19,6 +19,8 @@ enum Action {
     Edit,
     OpenWith(String),
     Copy,
+    CopyPath,
+    CopyName,
     Paste,
     Rename,
     Trash,
@@ -31,6 +33,7 @@ struct FileEntry {
     path: PathBuf,
     is_dir: bool,
     size: u64,
+    modified: Option<std::time::SystemTime>,
 }
 
 struct DesktopApp {
@@ -53,15 +56,28 @@ enum Icon {
     Split,
     NewFolder,
     Hidden,
+    Menu,
 }
 
 #[derive(Clone)]
 enum UndoOp {
     Rename { from: PathBuf, to: PathBuf },
     Move { from: PathBuf, to: PathBuf },
-    Copy { source: PathBuf, created: PathBuf, is_link: bool },
-    CreateFolder { path: PathBuf },
-    Trash { original: PathBuf, trashed: PathBuf },
+    Copy {
+        source: PathBuf,
+        created: PathBuf,
+        is_link: bool,
+    },
+    CreateFolder {
+        path: PathBuf,
+    },
+    CreateFile {
+        path: PathBuf,
+    },
+    Trash {
+        original: PathBuf,
+        trashed: PathBuf,
+    },
 }
 
 impl UndoOp {
@@ -75,6 +91,7 @@ impl UndoOp {
             UndoOp::CreateFolder { path } => {
                 let _ = fs::remove_dir(path);
             }
+            UndoOp::CreateFile { path } => FilesApp::remove_any(path),
             UndoOp::Trash { original, trashed } => {
                 if let Some(parent) = original.parent() {
                     let _ = fs::create_dir_all(parent);
@@ -108,11 +125,47 @@ impl UndoOp {
             UndoOp::CreateFolder { path } => {
                 let _ = fs::create_dir(path);
             }
+            UndoOp::CreateFile { path } => {
+                let _ = fs::write(path, b"");
+            }
             UndoOp::Trash { original, trashed } => {
                 let _ = fs::rename(original, trashed);
             }
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum SortMode {
+    Name,
+    Size,
+    Modified,
+}
+
+impl SortMode {
+    fn label(self) -> &'static str {
+        match self {
+            SortMode::Name => "Name",
+            SortMode::Size => "Size",
+            SortMode::Modified => "Date",
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            SortMode::Name => SortMode::Size,
+            SortMode::Size => SortMode::Modified,
+            SortMode::Modified => SortMode::Name,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct TabState {
+    dir: PathBuf,
+    back: Vec<PathBuf>,
+    forward: Vec<PathBuf>,
+    filter: String,
 }
 
 struct FilesApp {
@@ -133,7 +186,7 @@ struct FilesApp {
     path_focus_pending: bool,
     rename_target: Option<PathBuf>,
     rename_text: String,
-    clipboard: Option<PathBuf>,
+    clipboard: Vec<PathBuf>,
     properties_target: Option<PathBuf>,
     dragging: Option<PathBuf>,
     split: bool,
@@ -145,6 +198,13 @@ struct FilesApp {
     drives: Vec<(String, PathBuf)>,
     undo_stack: Vec<UndoOp>,
     redo_stack: Vec<UndoOp>,
+    reveal_started: Option<std::time::Instant>,
+    sort: SortMode,
+    sort_desc: bool,
+    preview: bool,
+    sel_anchor: Option<usize>,
+    tabs: Vec<TabState>,
+    active_tab: usize,
 }
 
 impl FilesApp {
@@ -237,7 +297,7 @@ impl FilesApp {
             path_focus_pending: false,
             rename_target: None,
             rename_text: String::new(),
-            clipboard: None,
+            clipboard: Vec::new(),
             properties_target: None,
             dragging: None,
             split: false,
@@ -249,9 +309,22 @@ impl FilesApp {
             drives: Vec::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            reveal_started: None,
+            sort: SortMode::Name,
+            sort_desc: false,
+            preview: false,
+            sel_anchor: None,
+            tabs: vec![TabState {
+                dir: start,
+                back: Vec::new(),
+                forward: Vec::new(),
+                filter: String::new(),
+            }],
+            active_tab: 0,
         };
         app.refresh();
         app.refresh_pane2();
+        app.reveal_started = Some(std::time::Instant::now());
         app
     }
 
@@ -394,14 +467,28 @@ impl FilesApp {
                 let path = e.path();
                 let meta = e.metadata().ok();
                 let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+                let modified = meta.as_ref().and_then(|m| m.modified().ok());
                 let size = meta.map(|m| m.len()).unwrap_or(0);
-                Some(FileEntry { name, path, is_dir, size })
+                Some(FileEntry { name, path, is_dir, size, modified })
             })
             .collect();
+        let sort = self.sort;
+        let desc = self.sort_desc;
         list.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            let by_dir = b.is_dir.cmp(&a.is_dir);
+            if by_dir != std::cmp::Ordering::Equal {
+                return by_dir;
+            }
+            let ord = match sort {
+                SortMode::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+                SortMode::Size => a.size.cmp(&b.size),
+                SortMode::Modified => a.modified.cmp(&b.modified),
+            };
+            if desc {
+                ord.reverse()
+            } else {
+                ord
+            }
         });
         self.all_entries = list;
         self.apply_filter();
@@ -410,6 +497,27 @@ impl FilesApp {
 
     fn with_alpha(c: egui::Color32, a: f32) -> egui::Color32 {
         egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
+    }
+
+    fn ease_out_back(t: f32) -> f32 {
+        let c1 = 1.70158_f32;
+        let c3 = c1 + 1.0;
+        1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
+    }
+
+    // Staggered, bouncy reveal used when a folder is opened.
+    fn item_reveal(&self, ctx: &egui::Context, index: usize, count: usize) -> f32 {
+        let Some(start) = self.reveal_started else {
+            return 1.0;
+        };
+        let delay = 0.022 * index as f32;
+        let duration = 0.30;
+        let elapsed = start.elapsed().as_secs_f32();
+        if elapsed < delay + duration + 0.022 * count as f32 {
+            ctx.request_repaint();
+        }
+        let t = ((elapsed - delay) / duration).clamp(0.0, 1.0);
+        Self::ease_out_back(t)
     }
 
     // First font matching one of the fontconfig patterns.
@@ -465,6 +573,7 @@ impl FilesApp {
                 .collect()
         };
         self.selected.clear();
+        self.sel_anchor = None;
     }
 
     fn navigate(&mut self, path: PathBuf) {
@@ -477,6 +586,7 @@ impl FilesApp {
         }
         self.dir = path;
         self.fade_started = Some(std::time::Instant::now());
+        self.reveal_started = Some(std::time::Instant::now());
         self.refresh();
     }
 
@@ -501,6 +611,140 @@ impl FilesApp {
             let parent = parent.to_path_buf();
             self.navigate(parent);
         }
+    }
+
+    fn select_only(&mut self, index: usize) {
+        if index < self.entries.len() {
+            self.selected = vec![index];
+            self.sel_anchor = Some(index);
+        }
+    }
+
+    fn toggle_select(&mut self, index: usize) {
+        if let Some(pos) = self.selected.iter().position(|i| *i == index) {
+            self.selected.remove(pos);
+        } else {
+            self.selected.push(index);
+            self.selected.sort_unstable();
+        }
+        self.sel_anchor = Some(index);
+    }
+
+    fn select_range(&mut self, index: usize) {
+        let anchor = self.sel_anchor.unwrap_or(index);
+        let (a, b) = if anchor <= index {
+            (anchor, index)
+        } else {
+            (index, anchor)
+        };
+        self.selected = (a..=b).filter(|i| *i < self.entries.len()).collect();
+    }
+
+    fn move_selection(&mut self, delta: isize, extend: bool) {
+        if self.entries.is_empty() {
+            return;
+        }
+        let last = self.entries.len() - 1;
+        if extend {
+            let anchor = self.sel_anchor.unwrap_or(0);
+            let edge = if delta > 0 {
+                self.selected.last().copied().unwrap_or(anchor) as isize
+            } else {
+                self.selected.first().copied().unwrap_or(anchor) as isize
+            };
+            let next = (edge + delta).clamp(0, last as isize) as usize;
+            let (a, b) = if anchor <= next {
+                (anchor, next)
+            } else {
+                (next, anchor)
+            };
+            self.selected = (a..=b).collect();
+        } else {
+            let cur = self.selected.first().copied().unwrap_or(0) as isize;
+            let next = (cur + delta).clamp(0, last as isize) as usize;
+            self.select_only(next);
+        }
+    }
+
+    fn select_all(&mut self) {
+        self.selected = (0..self.entries.len()).collect();
+        self.sel_anchor = Some(0);
+    }
+
+    fn selected_paths(&self) -> Vec<PathBuf> {
+        self.selected
+            .iter()
+            .filter_map(|i| self.entries.get(*i))
+            .map(|e| e.path.clone())
+            .collect()
+    }
+
+    fn stash_tab(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
+            tab.dir = self.dir.clone();
+            tab.back = self.back.clone();
+            tab.forward = self.forward.clone();
+            tab.filter = self.filter.clone();
+        }
+    }
+
+    fn load_tab(&mut self, index: usize) {
+        let Some(tab) = self.tabs.get(index).cloned() else {
+            return;
+        };
+        self.active_tab = index;
+        self.dir = tab.dir;
+        self.back = tab.back;
+        self.forward = tab.forward;
+        self.filter = tab.filter;
+        self.selected.clear();
+        self.sel_anchor = None;
+        self.refresh();
+    }
+
+    fn new_tab(&mut self) {
+        self.stash_tab();
+        self.tabs.push(TabState {
+            dir: self.dir.clone(),
+            back: Vec::new(),
+            forward: Vec::new(),
+            filter: String::new(),
+        });
+        let index = self.tabs.len() - 1;
+        self.load_tab(index);
+    }
+
+    fn close_tab(&mut self, index: usize) {
+        if self.tabs.len() <= 1 {
+            return;
+        }
+        self.stash_tab();
+        self.tabs.remove(index);
+        let next = index.min(self.tabs.len() - 1);
+        self.load_tab(next);
+    }
+
+    fn cycle_tab(&mut self, delta: isize) {
+        if self.tabs.len() < 2 {
+            return;
+        }
+        self.stash_tab();
+        let n = self.tabs.len() as isize;
+        let next = ((self.active_tab as isize + delta).rem_euclid(n)) as usize;
+        self.load_tab(next);
+    }
+
+    fn tab_label(&self, index: usize) -> String {
+        let dir = if index == self.active_tab {
+            &self.dir
+        } else {
+            &self.tabs[index].dir
+        };
+        let label = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| dir.display().to_string());
+        Self::truncate(&label, 18)
     }
 
     fn open(&mut self, index: usize) {
@@ -680,8 +924,9 @@ impl FilesApp {
                 let path = e.path();
                 let meta = e.metadata().ok();
                 let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+                let modified = meta.as_ref().and_then(|m| m.modified().ok());
                 let size = meta.map(|m| m.len()).unwrap_or(0);
-                Some(FileEntry { name, path, is_dir, size })
+                Some(FileEntry { name, path, is_dir, size, modified })
             })
             .collect();
         list.sort_by(|a, b| {
@@ -820,6 +1065,53 @@ impl FilesApp {
     fn record(&mut self, op: UndoOp) {
         self.undo_stack.push(op);
         self.redo_stack.clear();
+    }
+
+    fn new_folder(&mut self) {
+        let mut name = String::from("New Folder");
+        let mut n = 2;
+        while self.dir.join(&name).exists() {
+            name = format!("New Folder ({n})");
+            n += 1;
+        }
+        let path = self.dir.join(&name);
+        if fs::create_dir(&path).is_ok() {
+            self.record(UndoOp::CreateFolder { path });
+        }
+        self.refresh();
+    }
+
+    fn new_file(&mut self) {
+        let mut name = String::from("New File");
+        let mut n = 2;
+        while self.dir.join(&name).exists() {
+            name = format!("New File ({n})");
+            n += 1;
+        }
+        let path = self.dir.join(&name);
+        if fs::write(&path, b"").is_ok() {
+            self.record(UndoOp::CreateFile { path });
+        }
+        self.refresh();
+    }
+
+    fn open_terminal(dir: &Path) {
+        for (term, flag) in [
+            ("kitty", "--directory"),
+            ("foot", "--working-directory"),
+            ("alacritty", "--working-directory"),
+            ("xterm", ""),
+        ] {
+            if !Self::which(term) {
+                continue;
+            }
+            let mut cmd = Command::new(term);
+            if !flag.is_empty() {
+                cmd.arg(flag);
+            }
+            let _ = cmd.arg(dir).current_dir(dir).spawn();
+            return;
+        }
     }
 
     fn undo(&mut self) {
@@ -1023,8 +1315,8 @@ impl FilesApp {
                     );
                 }
             }
-            Icon::List => {
-                let half = 0.45;
+            Icon::List | Icon::Menu => {
+                let half = if matches!(icon, Icon::Menu) { 0.5 } else { 0.45 };
                 for i in -1..=1 {
                     let y = c.y + i as f32 * r * 0.36;
                     p.line_segment(
@@ -1121,9 +1413,17 @@ impl FilesApp {
             Action::Edit => self.edit(index),
             Action::OpenWith(exec) => Self::launch_exec(&exec, &path),
             Action::Copy => {
-                self.clipboard = Some(path);
-                Self::copy_path(&self.clipboard.clone().unwrap());
+                if !self.selected.contains(&index) {
+                    self.selected = vec![index];
+                    self.sel_anchor = Some(index);
+                }
+                self.clipboard = self.selected_paths();
+                if let Some(first) = self.clipboard.first() {
+                    Self::copy_path(first);
+                }
             }
+            Action::CopyPath => Self::copy_path(&path),
+            Action::CopyName => Self::copy_path(Path::new(&name)),
             Action::Paste => self.paste(),
             Action::Rename => {
                 self.rename_target = Some(path);
@@ -1156,26 +1456,19 @@ impl FilesApp {
     }
 
     fn paste(&mut self) {
-        let Some(src) = self.clipboard.clone() else {
-            return;
-        };
-        let Some(name) = src.file_name() else {
-            return;
-        };
-        let mut dst = self.dir.join(name);
-        let mut n = 2;
-        while dst.exists() {
-            let mut candidate = name.to_os_string();
-            candidate.push(format!(" ({n})"));
-            dst = self.dir.join(candidate);
-            n += 1;
-        }
-        if src.is_dir() {
-            if Self::copy_recursive(&src, &dst).is_ok() {
+        let sources = self.clipboard.clone();
+        for src in sources {
+            let Some(dst) = Self::unique_target(&src, &self.dir) else {
+                continue;
+            };
+            let ok = if src.is_dir() {
+                Self::copy_recursive(&src, &dst).is_ok()
+            } else {
+                fs::copy(&src, &dst).is_ok()
+            };
+            if ok {
                 self.record(UndoOp::Copy { source: src, created: dst, is_link: false });
             }
-        } else if fs::copy(&src, &dst).is_ok() {
-            self.record(UndoOp::Copy { source: src, created: dst, is_link: false });
         }
         self.refresh();
     }
@@ -1272,6 +1565,90 @@ impl FilesApp {
         });
     }
 
+    fn preview_pane(&mut self, ui: &mut egui::Ui) {
+        let Some(entry) = self.selected.first().and_then(|i| self.entries.get(*i)).cloned()
+        else {
+            ui.centered_and_justified(|ui| {
+                ui.label(egui::RichText::new("Nothing selected").color(MUTED));
+            });
+            return;
+        };
+
+        ui.horizontal(|ui| {
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(30.0, 26.0), egui::Sense::hover());
+            if entry.is_dir {
+                Self::draw_folder(ui.painter(), rect, ACCENT);
+            } else {
+                Self::draw_file(
+                    ui.painter(),
+                    rect,
+                    Self::file_type_color(&entry.path),
+                );
+            }
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(&entry.name).strong());
+                ui.label(
+                    egui::RichText::new(entry.path.display().to_string())
+                        .size(9.5)
+                        .color(MUTED),
+                );
+            });
+        });
+        ui.separator();
+
+        let meta = fs::metadata(&entry.path).ok();
+        egui::Grid::new("preview-meta")
+            .num_columns(2)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                let type_text = if entry.is_dir {
+                    "Folder".to_string()
+                } else {
+                    Self::mime_for(&entry.path)
+                };
+                let perms = {
+                    use std::os::unix::fs::PermissionsExt;
+                    meta.as_ref()
+                        .map(|m| format!("{:o}", m.permissions().mode() & 0o777))
+                        .unwrap_or_default()
+                };
+                let rows = [
+                    ("Type", type_text),
+                    (
+                        "Size",
+                        if entry.is_dir {
+                            "-".to_string()
+                        } else {
+                            format!("{}  ({})", entry.size, Self::size_text(entry.size))
+                        },
+                    ),
+                    ("Modified", Self::modified_string(&entry.path)),
+                    ("Permissions", perms),
+                ];
+                for (key, value) in rows {
+                    ui.label(egui::RichText::new(key).color(MUTED).size(10.0));
+                    ui.label(egui::RichText::new(value).size(10.0));
+                    ui.end_row();
+                }
+            });
+
+        if !entry.is_dir && entry.size < 512 * 1024 {
+            if let Ok(text) = fs::read_to_string(&entry.path) {
+                ui.separator();
+                let preview: String = text.chars().take(4000).collect();
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(preview).monospace().size(10.0),
+                        )
+                        .wrap(true),
+                    );
+                });
+            }
+        }
+    }
+
     fn grid_view(&mut self, ui: &mut egui::Ui, nav_alpha: f32) {
         let entries = self.entries.clone();
         let tile_w = 104.0;
@@ -1335,20 +1712,25 @@ impl FilesApp {
                         let sel_t = ui.ctx().animate_bool(ui.id().with(("gs", idx)), self.selected.contains(&idx));
                         let painter = ui.painter();
 
+                        let anim = self.item_reveal(ui.ctx(), idx, entries.len());
+                        let alpha = anim.clamp(0.0, 1.0);
+                        let icon_scale = (0.55 + 0.45 * anim).clamp(0.55, 1.15);
+                        let drop = (1.0 - alpha) * 6.0;
+
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(ACCENT, 0.9 * sel_t));
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(ACCENT, 0.9 * sel_t * alpha));
                         }
                         if hover_t > 0.01 && sel_t < 0.5 {
-                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(FG, 0.07 * hover_t));
+                            painter.rect_filled(rect, egui::Rounding::same(12.0), Self::with_alpha(FG, 0.07 * hover_t * alpha));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
                             painter.rect_stroke(rect, egui::Rounding::same(12.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
-                            egui::pos2(rect.center().x, rect.top() + 34.0),
-                            egui::vec2(46.0, 40.0),
+                            egui::pos2(rect.center().x, rect.top() + 34.0 + drop),
+                            egui::vec2(46.0, 40.0) * icon_scale,
                         );
                         let icon_color = if sel_t > 0.5 {
                             FG
@@ -1358,17 +1740,17 @@ impl FilesApp {
                             Self::file_type_color(&entry.path)
                         };
                         if entry.is_dir {
-                            Self::draw_folder(painter, icon_rect, icon_color);
+                            Self::draw_folder(painter, icon_rect, Self::with_alpha(icon_color, alpha));
                         } else {
-                            Self::draw_file(painter, icon_rect, icon_color);
+                            Self::draw_file(painter, icon_rect, Self::with_alpha(icon_color, alpha));
                         }
 
                         painter.text(
-                            egui::pos2(rect.center().x, rect.bottom() - 16.0),
+                            egui::pos2(rect.center().x, rect.bottom() - 16.0 + drop),
                             egui::Align2::CENTER_CENTER,
                             Self::truncate(&entry.name, 14),
                             egui::FontId::proportional(10.5),
-                            FG,
+                            Self::with_alpha(FG, alpha),
                         );
 
                         resp.context_menu(|ui| {
@@ -1397,6 +1779,14 @@ impl FilesApp {
                                 ctx_action = Some((Action::Copy, idx));
                                 ui.close_menu();
                             }
+                            if ui.button("Copy path").clicked() {
+                                ctx_action = Some((Action::CopyPath, idx));
+                                ui.close_menu();
+                            }
+                            if ui.button("Copy name").clicked() {
+                                ctx_action = Some((Action::CopyName, idx));
+                                ui.close_menu();
+                            }
                             if ui.button("Paste").clicked() {
                                 ctx_action = Some((Action::Paste, idx));
                                 ui.close_menu();
@@ -1417,10 +1807,18 @@ impl FilesApp {
                         });
 
                         if resp.clicked() {
-                            self.selected = vec![idx];
+                            let (shift, ctrl) =
+                                ui.input(|inp| (inp.modifiers.shift, inp.modifiers.command));
+                            if shift {
+                                self.select_range(idx);
+                            } else if ctrl {
+                                self.toggle_select(idx);
+                            } else {
+                                self.select_only(idx);
+                            }
                         }
                         if resp.double_clicked() {
-                            self.selected = vec![idx];
+                            self.select_only(idx);
                             self.open(idx);
                         }
                     }
@@ -1485,21 +1883,25 @@ impl eframe::App for FilesApp {
             )
         });
         let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
+        let shift = ctx.input(|i| i.modifiers.shift);
 
         if up && !typing {
-            let cur = self.selected.first().copied().unwrap_or(0);
-            self.selected = vec![cur.saturating_sub(1)];
+            self.move_selection(-1, shift);
         }
         if down && !typing {
-            let cur = self.selected.last().map(|s| s + 1).unwrap_or(0);
-            if cur < self.entries.len() {
-                self.selected = vec![cur];
-            }
+            self.move_selection(1, shift);
         }
         if enter && !typing {
             if let Some(sel) = self.selected.first().copied() {
                 self.open(sel);
             }
+        }
+        if !typing && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
+            self.select_all();
+        }
+        if !typing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.selected.clear();
+            self.sel_anchor = None;
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::L)) {
             self.path_editing = true;
@@ -1540,9 +1942,7 @@ impl eframe::App for FilesApp {
             )
         });
         if copy_key && !typing {
-            if let Some(e) = self.selected.first().and_then(|i| self.entries.get(*i)) {
-                self.clipboard = Some(e.path.clone());
-            }
+            self.clipboard = self.selected_paths();
         }
         if paste_key && !typing {
             self.paste();
@@ -1554,20 +1954,35 @@ impl eframe::App for FilesApp {
             }
         }
         if del && !typing {
-            let target = self
-                .selected
-                .first()
-                .and_then(|i| self.entries.get(*i))
-                .map(|e| e.path.clone());
-            if let Some(path) = target {
+            let paths = self.selected_paths();
+            for path in paths {
                 if let Some(trashed) = Self::trash(&path) {
                     self.record(UndoOp::Trash {
                         original: path,
                         trashed,
                     });
                 }
-                self.refresh();
             }
+            self.selected.clear();
+            self.sel_anchor = None;
+            self.refresh();
+        }
+
+        let (new_tab_key, close_tab_key, next_tab_key) = ctx.input(|i| {
+            (
+                i.modifiers.command && i.key_pressed(egui::Key::T),
+                i.modifiers.command && i.key_pressed(egui::Key::W),
+                i.modifiers.command && i.key_pressed(egui::Key::Tab),
+            )
+        });
+        if new_tab_key && !typing {
+            self.new_tab();
+        }
+        if close_tab_key && !typing {
+            self.close_tab(self.active_tab);
+        }
+        if next_tab_key && !typing {
+            self.cycle_tab(1);
         }
 
         // Properties window
@@ -1639,6 +2054,49 @@ impl eframe::App for FilesApp {
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0)),
             )
             .show(ctx, |ui| {
+                // Tabs
+                let mut switch_to = None;
+                let mut close_tab = None;
+                let mut new_tab = false;
+                ui.horizontal(|ui| {
+                    for n in 0..self.tabs.len() {
+                        let active = n == self.active_tab;
+                        if ui
+                            .selectable_label(active, self.tab_label(n))
+                            .clicked()
+                            && !active
+                        {
+                            switch_to = Some(n);
+                        }
+                        if self.tabs.len() > 1
+                            && ui
+                                .add(egui::Button::new("×").frame(false))
+                                .on_hover_text("Close tab")
+                                .clicked()
+                        {
+                            close_tab = Some(n);
+                        }
+                    }
+                    if ui
+                        .add(egui::Button::new("+").frame(false))
+                        .on_hover_text("New tab (Ctrl+T)")
+                        .clicked()
+                    {
+                        new_tab = true;
+                    }
+                });
+                if let Some(n) = switch_to {
+                    self.stash_tab();
+                    self.load_tab(n);
+                }
+                if let Some(n) = close_tab {
+                    self.close_tab(n);
+                }
+                if new_tab {
+                    self.new_tab();
+                }
+
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if Self::icon_button(ui, Icon::Back, "Back", false) {
                         self.go_back();
@@ -1788,17 +2246,7 @@ impl eframe::App for FilesApp {
                                 self.refresh();
                             }
                             if Self::icon_button(ui, Icon::NewFolder, "New folder", false) {
-                                let mut name = String::from("New Folder");
-                                let mut n = 2;
-                                while self.dir.join(&name).exists() {
-                                    name = format!("New Folder ({n})");
-                                    n += 1;
-                                }
-                                let path = self.dir.join(&name);
-                                if fs::create_dir(&path).is_ok() {
-                                    self.record(UndoOp::CreateFolder { path });
-                                }
-                                self.refresh();
+                                self.new_folder();
                             }
                             if Self::icon_button(ui, Icon::Split, "Split view", self.split) {
                                 self.split = !self.split;
@@ -1813,6 +2261,9 @@ impl eframe::App for FilesApp {
                                 false,
                             ) {
                                 self.grid = !self.grid;
+                            }
+                            if Self::icon_button(ui, Icon::Menu, "Preview", self.preview) {
+                                self.preview = !self.preview;
                             }
 
                             let mut search_changed = false;
@@ -1905,6 +2356,21 @@ impl eframe::App for FilesApp {
                                 .color(MUTED)
                                 .size(10.0),
                         );
+                        let sort_btn = ui
+                            .button(format!(
+                                "{} {}",
+                                self.sort.label(),
+                                if self.sort_desc { "↓" } else { "↑" }
+                            ))
+                            .on_hover_text("Sort · right-click to reverse");
+                        if sort_btn.clicked() {
+                            self.sort = self.sort.next();
+                            self.refresh();
+                        }
+                        if sort_btn.secondary_clicked() {
+                            self.sort_desc = !self.sort_desc;
+                            self.refresh();
+                        }
                     });
                 });
             });
@@ -1916,6 +2382,16 @@ impl eframe::App for FilesApp {
                 .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
                 .show(ctx, |ui| {
                     self.second_pane(ui);
+                });
+        }
+
+        if self.preview {
+            egui::SidePanel::right("preview-pane")
+                .resizable(true)
+                .default_width(280.0)
+                .frame(egui::Frame::none().fill(SURFACE).inner_margin(egui::Margin::same(10.0)))
+                .show(ctx, |ui| {
+                    self.preview_pane(ui);
                 });
         }
 
@@ -1977,22 +2453,27 @@ impl eframe::App for FilesApp {
                                 }
                             }
                         }
+                        let anim = self.item_reveal(ui.ctx(), i, entries.len());
+                        let alpha = anim.clamp(0.0, 1.0);
+                        let slide = (1.0 - alpha) * 8.0;
+                        let icon_scale = (0.7 + 0.3 * anim).clamp(0.7, 1.1);
+
                         let hover_t = ui.ctx().animate_bool(ui.id().with(("h", i)), resp.hovered());
                         let sel_t = ui.ctx().animate_bool(ui.id().with(("s", i)), self.selected.contains(&i));
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
-                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(ACCENT, 0.9 * sel_t));
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(ACCENT, 0.9 * sel_t * alpha));
                         }
                         if hover_t > 0.01 && sel_t < 0.5 {
-                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07 * hover_t));
+                            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(FG, 0.07 * hover_t * alpha));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
                             ui.painter().rect_stroke(rect, egui::Rounding::same(8.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
-                            egui::pos2(rect.left() + 16.0, rect.center().y),
-                            egui::vec2(15.0, 13.0),
+                            egui::pos2(rect.left() + 16.0 + slide, rect.center().y),
+                            egui::vec2(15.0, 13.0) * icon_scale,
                         );
                         let icon_color = if sel_t > 0.5 {
                             FG
@@ -2002,24 +2483,24 @@ impl eframe::App for FilesApp {
                             Self::file_type_color(&entry.path)
                         };
                         if entry.is_dir {
-                            Self::draw_folder(ui.painter(), icon_rect, icon_color);
+                            Self::draw_folder(ui.painter(), icon_rect, Self::with_alpha(icon_color, alpha));
                         } else {
-                            Self::draw_file(ui.painter(), icon_rect, icon_color);
+                            Self::draw_file(ui.painter(), icon_rect, Self::with_alpha(icon_color, alpha));
                         }
 
                         ui.painter().text(
-                            rect.left_center() + egui::vec2(34.0, 0.0),
+                            rect.left_center() + egui::vec2(34.0 + slide, 0.0),
                             egui::Align2::LEFT_CENTER,
                             &text,
                             egui::FontId::proportional(12.5),
-                            FG,
+                            Self::with_alpha(FG, alpha),
                         );
                         ui.painter().text(
                             rect.right_center() - egui::vec2(10.0, 0.0),
                             egui::Align2::RIGHT_CENTER,
                             size,
                             egui::FontId::proportional(11.0),
-                            if sel_t > 0.5 { Self::with_alpha(FG, 0.8) } else { MUTED },
+                            Self::with_alpha(if sel_t > 0.5 { Self::with_alpha(FG, 0.8) } else { MUTED }, alpha),
                         );
 
                         resp.context_menu(|ui| {
@@ -2048,6 +2529,14 @@ impl eframe::App for FilesApp {
                                 ctx_action = Some((Action::Copy, i));
                                 ui.close_menu();
                             }
+                            if ui.button("Copy path").clicked() {
+                                ctx_action = Some((Action::CopyPath, i));
+                                ui.close_menu();
+                            }
+                            if ui.button("Copy name").clicked() {
+                                ctx_action = Some((Action::CopyName, i));
+                                ui.close_menu();
+                            }
                             if ui.button("Paste").clicked() {
                                 ctx_action = Some((Action::Paste, i));
                                 ui.close_menu();
@@ -2068,10 +2557,18 @@ impl eframe::App for FilesApp {
                         });
 
                         if resp.clicked() {
-                            self.selected = vec![i];
+                            let (shift, ctrl) =
+                                ui.input(|inp| (inp.modifiers.shift, inp.modifiers.command));
+                            if shift {
+                                self.select_range(i);
+                            } else if ctrl {
+                                self.toggle_select(i);
+                            } else {
+                                self.select_only(i);
+                            }
                         }
                         if resp.double_clicked() {
-                            self.selected = vec![i];
+                            self.select_only(i);
                             self.open(i);
                         }
                     }
@@ -2099,6 +2596,30 @@ impl eframe::App for FilesApp {
                         }
                         self.marquee_start = None;
                     }
+
+                    bg.context_menu(|ui| {
+                        if ui.button("New folder").clicked() {
+                            self.new_folder();
+                            ui.close_menu();
+                        }
+                        if ui.button("New file").clicked() {
+                            self.new_file();
+                            ui.close_menu();
+                        }
+                        if ui.button("Open terminal here").clicked() {
+                            Self::open_terminal(&self.dir);
+                            ui.close_menu();
+                        }
+                        ui.separator();
+                        if ui.button("Paste").clicked() {
+                            self.paste();
+                            ui.close_menu();
+                        }
+                        if ui.button("Select all").clicked() {
+                            self.select_all();
+                            ui.close_menu();
+                        }
+                    });
 
                     if nav_alpha < 1.0 {
                         ui.painter().rect_filled(

@@ -1117,26 +1117,105 @@ FloatingWindow {
 
                     SectionLabel { text: "DEVICE" }
 
-                    Item {
+                    Rectangle {
                         width: parent.width
-                        height: infoColumn.height + 16
+                        radius: 16
+                        color: Theme.bgAlt
+                        border.width: 1
+                        border.color: Theme.border
+                        implicitHeight: deviceColumn.height + 24
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 16
-                            color: Theme.bgAlt
-                            border.width: 1
-                            border.color: Theme.border
+                        Column {
+                            id: deviceColumn
+                            width: parent.width - 24
+                            anchors.centerIn: parent
+                            spacing: 8
+
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 14
+
+                                Image {
+                                    width: 110
+                                    height: 88
+                                    sourceSize.width: 220
+                                    sourceSize.height: 176
+                                    source: DeviceInfo.deviceImage.length > 0 ? "file://" + DeviceInfo.deviceImage : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    smooth: true
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 3
+
+                                    Row {
+                                        spacing: 8
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: DeviceInfo.product.length > 0 ? DeviceInfo.product : "Unknown machine"
+                                            font.family: win.uiFont
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            color: Theme.fg
+                                        }
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 22
+                                            height: 22
+                                            radius: width / 2
+                                            color: "transparent"
+                                            border.width: 1
+                                            border.color: Theme.accent
+                                            visible: DeviceInfo.distroLogo.length > 0
+
+                                            Image {
+                                                anchors.centerIn: parent
+                                                width: 14
+                                                height: 14
+                                                sourceSize.width: 28
+                                                sourceSize.height: 28
+                                                source: DeviceInfo.distroLogo.length > 0 ? "file://" + DeviceInfo.distroLogo : ""
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: DeviceInfo.distro
+                                        font.family: win.uiFont
+                                        font.pixelSize: 11
+                                        color: Theme.accent
+                                    }
+
+                                    Text {
+                                        text: DeviceInfo.vendor + (DeviceInfo.host.length > 0 ? "  ·  " + DeviceInfo.host : "")
+                                        font.family: win.uiFont
+                                        font.pixelSize: 9
+                                        color: Theme.muted
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Theme.border
+                            }
 
                             Column {
-                                id: infoColumn
-                                width: parent.width - 24
-                                anchors.centerIn: parent
+                                width: parent.width
                                 spacing: 6
 
-                                InfoLine { label: "Device"; value: DeviceInfo.product + "  ·  " + DeviceInfo.vendor }
-                                InfoLine { label: "Distro"; value: DeviceInfo.distro }
-                                InfoLine { label: "CPU"; value: DeviceInfo.cpu }
+                                InfoLine { label: "Type"; value: DeviceInfo.chassis }
+                                InfoLine { label: "Model"; value: DeviceInfo.product + (DeviceInfo.version.length > 0 ? "  ·  " + DeviceInfo.version : "") }
+                                InfoLine { label: "Firmware"; value: (DeviceInfo.biosVendor + " " + DeviceInfo.biosVersion).trim() + (DeviceInfo.biosDate.length > 0 ? "  ·  " + DeviceInfo.biosDate : "") }
+                                InfoLine { label: "Board"; value: DeviceInfo.board }
+                                InfoLine { label: "CPU"; value: DeviceInfo.cpu + (DeviceInfo.cores > 0 ? "  ·  " + DeviceInfo.cores + " threads" : "") }
                                 InfoLine { label: "GPU"; value: DeviceInfo.gpu }
                                 InfoLine { label: "Memory"; value: DeviceInfo.memory > 0 ? DeviceInfo.memory + " GB" : "-" }
                                 InfoLine { label: "Kernel"; value: DeviceInfo.kernel }
