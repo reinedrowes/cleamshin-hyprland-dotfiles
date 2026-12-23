@@ -164,9 +164,9 @@ PanelWindow {
                         : parent.height - height - (Theme.islandPosition === "bottom" ? 58 : 8)
         Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
 
-        width: row.implicitWidth + 20
-        height: dock.large ? 62 : 54
-        radius: 18
+        width: row.implicitWidth + 28
+        height: dock.large ? 64 : 56
+        radius: height / 2
         color: Theme.surface
         border.width: 1
         border.color: Theme.border
@@ -176,7 +176,7 @@ PanelWindow {
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: 4
+            spacing: 2
 
             Repeater {
                 model: dock.dockApps
@@ -187,49 +187,52 @@ PanelWindow {
                     readonly property var entry: dock.entryFor(modelData)
                     readonly property bool isRunning: dock.running(modelData)
 
-                    width: dock.large ? 50 : 42
-                    height: dock.large ? 50 : 42
+                    width: dock.large ? 50 : 44
+                    height: width
 
+                    // Material You tonal surface behind the icon
                     Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        radius: 10
+                        anchors.centerIn: parent
+                        width: parent.width - 2
+                        height: width
+                        radius: width / 2
                         color: hover.hovered ? Theme.hover : (appItem.isRunning ? Theme.accentSoft : "transparent")
-                        scale: appMouse.pressed ? 0.9 : (hover.hovered ? 1.08 : 1)
-                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on color { ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
 
-                        Image {
-                            anchors.centerIn: parent
-                            width: dock.large ? 32 : 26
-                            height: dock.large ? 32 : 26
-                            sourceSize.width: dock.large ? 64 : 52
-                            sourceSize.height: dock.large ? 64 : 52
-                            smooth: true
-                            fillMode: Image.PreserveAspectFit
-                            source: {
-                                const iconName = appItem.entry && appItem.entry.icon ? appItem.entry.icon : appItem.modelData;
-                                if (!iconName)
-                                    return "";
-                                const path = Quickshell.iconPath(iconName, true);
-                                if (path.length === 0)
-                                    return "";
-                                return path.includes("://") ? path : "file://" + path;
-                            }
+                    Image {
+                        anchors.centerIn: parent
+                        width: dock.large ? 31 : 27
+                        height: width
+                        sourceSize.width: dock.large ? 64 : 56
+                        sourceSize.height: dock.large ? 64 : 56
+                        smooth: true
+                        fillMode: Image.PreserveAspectFit
+                        scale: appMouse.pressed ? 0.88 : (hover.hovered ? 1.1 : 1)
+                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+                        source: {
+                            const iconName = appItem.entry && appItem.entry.icon ? appItem.entry.icon : appItem.modelData;
+                            if (!iconName)
+                                return "";
+                            const path = Quickshell.iconPath(iconName, true);
+                            if (path.length === 0)
+                                return "";
+                            return path.includes("://") ? path : "file://" + path;
                         }
+                    }
 
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 2
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 4
-                            height: 4
-                            radius: 2
-                            visible: scale > 0.01
-                            scale: appItem.isRunning ? 1 : 0
-                            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                            color: Theme.accent
-                        }
+                    // Android-style running indicator
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: appItem.isRunning ? 16 : 4
+                        height: 3
+                        radius: 1.5
+                        color: Theme.accent
+                        opacity: appItem.isRunning ? 1 : 0
+                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                        Behavior on opacity { NumberAnimation { duration: 180 } }
                     }
 
                     HoverHandler {
@@ -269,9 +272,9 @@ PanelWindow {
     Rectangle {
         id: menuCard
 
-        width: 170
-        height: 56
-        radius: 12
+        width: 184
+        height: 64
+        radius: 20
         color: Theme.surface
         border.width: 1
         border.color: Theme.border
@@ -286,8 +289,8 @@ PanelWindow {
 
         Column {
             anchors.fill: parent
-            anchors.margins: 9
-            spacing: 4
+            anchors.margins: 12
+            spacing: 6
 
             Text {
                 width: parent.width
@@ -303,9 +306,9 @@ PanelWindow {
             }
 
             Rectangle {
-                width: 66
-                height: 18
-                radius: 9
+                width: 76
+                height: 24
+                radius: 12
                 color: pinHover.hovered ? Theme.pressed : Theme.hover
                 Behavior on color { ColorAnimation { duration: 140 } }
 

@@ -17,6 +17,10 @@ esac
 
 position=$(tr -d '[:space:]' < "$BASE/waybar_position" 2>/dev/null)
 position=${position:-top}
+case "$position" in
+    top|bottom|left|right) ;;
+    *) position=top ;;
+esac
 
 # Render the Waybar config from the repo copy instead of editing a symlink
 # in place: `sed -i` would replace the symlink with a regular file and the

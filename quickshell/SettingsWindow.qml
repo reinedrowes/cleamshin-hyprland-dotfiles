@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import Quickshell.Services.UPower
 import Quickshell.Hyprland
 import Qt.labs.folderlistmodel
@@ -15,6 +16,7 @@ FloatingWindow {
     property string search: ""
     property string page: "main"
     property bool dndOn: false
+    readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
     // Toggled on every open so the page reveal replays even when the
     // window reopens on the same page.
     property bool reveal: false
@@ -72,6 +74,7 @@ FloatingWindow {
     Component.onCompleted: {
         if (page === "about")
             replayWordmark();
+        avatarProc.running = true;
     }
 
     Timer {
@@ -139,6 +142,20 @@ FloatingWindow {
         stdout: StdioCollector {
             id: dndOut
             onStreamFinished: win.dndOn = dndOut.text.trim() === "1"
+        }
+    }
+
+    // Resolve the profile picture once: ~/.face, ~/.face.icon, a custom
+    // avatar in the repo, or the Cleamshin logo as the last resort.
+    Process {
+        id: avatarProc
+        command: ["sh", "-c", "for f in \"$HOME/.face\" \"$HOME/.face.icon\" \"$HOME/.config/cleamshin/assets/avatar.png\" \"$HOME/.config/cleamshin/assets/logo.png\"; do if [ -f \"$f\" ]; then printf %s \"$f\"; exit 0; fi; done"]
+        stdout: StdioCollector {
+            id: avatarOut
+            onStreamFinished: {
+                if (avatarOut.text.length > 0)
+                    avatarImage.source = "file://" + avatarOut.text;
+            }
         }
     }
 
@@ -330,6 +347,52 @@ FloatingWindow {
                     width: parent.width
                     spacing: 8
 
+                    // Profile header
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        topPadding: 4
+                        bottomPadding: 10
+
+                        ClippingRectangle {
+                            width: 64
+                            height: 64
+                            radius: 32
+                            color: Theme.accentSoft
+
+                            Image {
+                                id: avatarImage
+                                anchors.fill: parent
+                                source: ""
+                                sourceSize.width: 128
+                                sourceSize.height: 128
+                                fillMode: Image.PreserveAspectCrop
+                                smooth: true
+                            }
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+
+                            Text {
+                                text: "Hello, " + win.userName
+                                font.family: win.uiFont
+                                font.pixelSize: 22
+                                font.weight: Font.Bold
+                                color: Theme.fg
+                            }
+
+                            Text {
+                                text: (DeviceInfo.distro.length > 0 ? DeviceInfo.distro : "Cleamshin")
+                                      + (DeviceInfo.host.length > 0 ? "  ·  " + DeviceInfo.host : "")
+                                font.family: win.uiFont
+                                font.pixelSize: 10
+                                color: Theme.muted
+                            }
+                        }
+                    }
+
                     CategoryRow {
                         revealIndex: 0
                         title: "Appearance"
@@ -474,6 +537,24 @@ FloatingWindow {
                         }
                     }
 
+                    SettingRow {
+                        title: "Window animations"
+                        sub: Theme.animationStyle === "popin" ? "Pop-in" : "Slide"
+                        glyph: "\uf0d0"
+                        bubbleColor: Theme.accent
+
+                        SettingChip {
+                            text: "Slide"
+                            selected: Theme.animationStyle !== "popin"
+                            onClicked: win.run("animation-style.sh", ["slide"])
+                        }
+                        SettingChip {
+                            text: "Pop-in"
+                            selected: Theme.animationStyle === "popin"
+                            onClicked: win.run("animation-style.sh", ["popin"])
+                        }
+                    }
+
                     SectionLabel { text: "WALLPAPER" }
 
                     SettingRow {
@@ -581,7 +662,14 @@ FloatingWindow {
 
                     SettingRow {
                         title: "Island position"
-                        sub: Theme.islandPosition === "top" ? "Top of screen" : "Bottom of screen"
+                        sub: {
+                            switch (Theme.islandPosition) {
+                                case "bottom": return "Bottom of screen";
+                                case "left": return "Left edge";
+                                case "right": return "Right edge";
+                                default: return "Top of screen";
+                            }
+                        }
                         glyph: "\uf0b2"
                         bubbleColor: Theme.accent2
 
@@ -594,6 +682,16 @@ FloatingWindow {
                             text: "Bottom"
                             selected: Theme.islandPosition === "bottom"
                             onClicked: Theme.setIslandPosition("bottom")
+                        }
+                        SettingChip {
+                            text: "Left"
+                            selected: Theme.islandPosition === "left"
+                            onClicked: Theme.setIslandPosition("left")
+                        }
+                        SettingChip {
+                            text: "Right"
+                            selected: Theme.islandPosition === "right"
+                            onClicked: Theme.setIslandPosition("right")
                         }
                     }
 
@@ -782,7 +880,7 @@ FloatingWindow {
 
                     SettingRow {
                         title: "Waybar position"
-                        sub: Theme.waybarPosition === "bottom" ? "Bottom" : "Top"
+                        sub: Theme.waybarPosition.charAt(0).toUpperCase() + Theme.waybarPosition.slice(1)
                         glyph: "\uf0b2"
                         bubbleColor: Theme.accent
 
@@ -799,6 +897,22 @@ FloatingWindow {
                             selected: Theme.waybarPosition === "bottom"
                             onClicked: {
                                 Theme.setWaybarPosition("bottom");
+                                win.run("waybar-set.sh");
+                            }
+                        }
+                        SettingChip {
+                            text: "Left"
+                            selected: Theme.waybarPosition === "left"
+                            onClicked: {
+                                Theme.setWaybarPosition("left");
+                                win.run("waybar-set.sh");
+                            }
+                        }
+                        SettingChip {
+                            text: "Right"
+                            selected: Theme.waybarPosition === "right"
+                            onClicked: {
+                                Theme.setWaybarPosition("right");
                                 win.run("waybar-set.sh");
                             }
                         }

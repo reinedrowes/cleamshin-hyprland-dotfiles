@@ -18,6 +18,8 @@ PanelWindow {
     readonly property bool expanded: mode !== "collapsed"
     readonly property bool separated: Theme.islandShape === "separated"
     readonly property bool atBottom: Theme.islandPosition === "bottom"
+    readonly property bool vertical: Theme.islandPosition === "left" || Theme.islandPosition === "right"
+    readonly property bool onLeft: Theme.islandPosition === "left"
     readonly property bool compact: Theme.islandSize === "compact"
     readonly property bool controlMode: mode === "control"
 
@@ -87,12 +89,13 @@ PanelWindow {
     }
 
     anchors {
-        top: !bar.atBottom
-        bottom: bar.atBottom
-        left: true
-        right: true
+        top: bar.vertical ? true : !bar.atBottom
+        bottom: bar.vertical ? true : bar.atBottom
+        left: bar.vertical ? bar.onLeft : true
+        right: bar.vertical ? !bar.onLeft : true
     }
 
+    implicitWidth: bar.vertical ? (bar.controlMode ? 580 : (bar.expanded ? 760 : 430)) : 0
     implicitHeight: bar.controlMode ? 580 : 430
     exclusiveZone: 52
     exclusionMode: ExclusionMode.Normal
@@ -112,11 +115,14 @@ PanelWindow {
 
     Item {
         id: islandMask
-        anchors.top: bar.atBottom ? undefined : parent.top
-        anchors.bottom: bar.atBottom ? parent.bottom : undefined
-        anchors.topMargin: 6
-        anchors.bottomMargin: 6
-        x: (parent.width - width) / 2 + bar.sideOffset
+        x: bar.vertical
+           ? (bar.onLeft ? 6 : parent.width - width - 6)
+           : (parent.width - width) / 2 + bar.sideOffset
+        y: bar.vertical
+           ? (parent.height - height) / 2
+           : (bar.atBottom ? parent.height - height - 6 : 6)
+        Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
+        Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
         width: bar.appMenuOpen ? 0 : (bar.controlMode ? 380 : (bar.expanded ? (bar.compact ? 680 : 720) : (bar.compact ? 520 : 560)))
         height: bar.appMenuOpen ? 0 : (bar.controlMode ? 560 : (bar.expanded ? (bar.compact ? 330 : 340) : 36))
         opacity: bar.appMenuOpen ? 0 : 1
@@ -135,11 +141,14 @@ PanelWindow {
     Rectangle {
         id: island
 
-        anchors.top: bar.atBottom ? undefined : parent.top
-        anchors.bottom: bar.atBottom ? parent.bottom : undefined
-        anchors.topMargin: 6
-        anchors.bottomMargin: 6
-        x: (parent.width - width) / 2 + bar.sideOffset
+        x: bar.vertical
+           ? (bar.onLeft ? 6 : parent.width - width - 6)
+           : (parent.width - width) / 2 + bar.sideOffset
+        y: bar.vertical
+           ? (parent.height - height) / 2
+           : (bar.atBottom ? parent.height - height - 6 : 6)
+        Behavior on x { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
+        Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
 
         focus: bar.expanded
         Keys.onEscapePressed: bar.collapse()

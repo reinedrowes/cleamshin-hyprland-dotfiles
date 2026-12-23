@@ -19,6 +19,7 @@ Item {
     property string islandShape: "merged"
     property bool dockEnabled: true
     property string islandPosition: "top"
+    property string animationStyle: "slide"
     property string islandSize: "normal"
     property var pinnedApps: ["kitty", "dolphin", "firefox", "yapfast"]
     property bool dockAutohide: true
@@ -141,7 +142,19 @@ Item {
         printErrors: false
         watchChanges: true
         onFileChanged: reload()
-        onTextChanged: root.islandPosition = (text() || "top").trim() === "bottom" ? "bottom" : "top"
+        onTextChanged: {
+            const v = (text() || "top").trim();
+            root.islandPosition = ["top", "bottom", "left", "right"].includes(v) ? v : "top";
+        }
+    }
+
+    FileView {
+        id: animationStyleState
+        path: root.cfgRoot + "/animation_style"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onTextChanged: root.animationStyle = (text() || "slide").trim() === "popin" ? "popin" : "slide"
     }
 
     FileView {
@@ -304,7 +317,10 @@ Item {
         printErrors: false
         watchChanges: true
         onFileChanged: reload()
-        onTextChanged: root.waybarPosition = (text() || "top").trim() === "bottom" ? "bottom" : "top"
+        onTextChanged: {
+            const v = (text() || "top").trim();
+            root.waybarPosition = ["top", "bottom", "left", "right"].includes(v) ? v : "top";
+        }
     }
 
     function setWaybarPosition(v) {
@@ -366,6 +382,11 @@ Item {
     function setIslandPosition(pos) {
         root.islandPosition = pos;
         positionState.setText(pos + "\n");
+    }
+
+    function setAnimationStyle(style) {
+        root.animationStyle = style;
+        animationStyleState.setText(style + "\n");
     }
 
     function setDockEnabled(enabled) {
