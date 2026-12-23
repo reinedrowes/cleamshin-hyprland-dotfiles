@@ -490,19 +490,6 @@ impl FilesApp {
             .unwrap_or(false)
     }
 
-    fn open_with_apps() -> Vec<(&'static str, &'static str)> {
-        [
-            ("Text editor", "micro"),
-            ("Terminal", "kitty"),
-            ("Browser", "firefox"),
-            ("Video player", "mpv"),
-            ("Image viewer", "imv"),
-        ]
-        .into_iter()
-        .filter(|(_, cmd)| Self::which(cmd))
-        .collect()
-    }
-
     fn unique_target(src: &Path, dst_dir: &Path) -> Option<PathBuf> {
         let name = src.file_name()?;
         let mut target = dst_dir.join(name);
@@ -675,7 +662,7 @@ impl FilesApp {
             egui::pos2(rect.right() - rect.width() * 0.22, rect.bottom()),
         );
         p.rect_filled(page, egui::Rounding::same(3.0), SURFACE);
-        p.rect_stroke(page, egui::Rounding::same(3.0), egui::Stroke::new(1.2, color));
+        p.rect_stroke(page, egui::Rounding::same(3.0), egui::Stroke::new(1.2_f32, color));
         let mut y = page.top() + 7.0;
         while y < page.bottom() - 5.0 {
             p.line_segment(
@@ -683,7 +670,7 @@ impl FilesApp {
                     egui::pos2(page.left() + 4.0, y),
                     egui::pos2(page.right() - 4.0, y),
                 ],
-                egui::Stroke::new(1.0, color.linear_multiply(0.6)),
+                egui::Stroke::new(1.0_f32, color.linear_multiply(0.6)),
             );
             y += 4.0;
         }
@@ -810,7 +797,7 @@ impl FilesApp {
                 );
 
                 if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                    ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0, ACCENT));
+                    ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0_f32, ACCENT));
                     if ui.input(|i| i.pointer.any_released()) {
                         if let Some(src) = self.dragging.take() {
                             self.request_drop(src, entry.path.clone(), ui.ctx());
@@ -876,7 +863,7 @@ impl FilesApp {
                             painter.rect_filled(rect, egui::Rounding::same(10.0), Self::with_alpha(SURFACE, 0.9 * hover_t));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(2.0, ACCENT));
+                            painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
 
                         let icon_rect = egui::Rect::from_center_size(
@@ -1308,7 +1295,7 @@ impl eframe::App for FilesApp {
                             ui.painter().rect_filled(rect, egui::Rounding::same(6.0), Self::with_alpha(SURFACE, 0.9 * hover_t));
                         }
                         if entry.is_dir && self.dragging.is_some() && resp.hovered() {
-                            ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0, ACCENT));
+                            ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(2.0_f32, ACCENT));
                         }
                         ui.painter().text(
                             rect.left_center() + egui::vec2(8.0, 0.0),
@@ -1462,7 +1449,7 @@ impl eframe::App for FilesApp {
                     galley.size() + egui::vec2(12.0, 8.0),
                 );
                 painter.rect_filled(rect, egui::Rounding::same(6.0), SURFACE);
-                painter.rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0, ACCENT));
+                painter.rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, ACCENT));
                 painter.galley(rect.min + egui::vec2(6.0, 4.0), galley, FG);
             }
             ctx.request_repaint();
