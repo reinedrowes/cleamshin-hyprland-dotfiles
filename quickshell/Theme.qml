@@ -89,7 +89,7 @@ Item {
         mist: "#b7c4ff",
         moonlit: "#95d5a7",
         sakura: "#c8bfff",
-        phlox: "#c9cb77",
+        phlox: "#ffb1c7",
         velvet: "#bdc2ff",
         retro: "#deb8f7",
     })

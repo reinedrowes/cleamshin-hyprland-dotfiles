@@ -77,7 +77,7 @@ if [ -d "$kitty_dir" ]; then
     cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/cleamshin"
     cache_json="$cache_dir/matugen-${name}-${mode}.json"
     mkdir -p "$cache_dir"
-    if [ ! -s "$cache_json" ] || [ "$wall" -nt "$cache_json" ]; then
+    if [ ! -s "$cache_json" ] || [ "$wall" -nt "$cache_json" ] || [ "$CONF" -nt "$cache_json" ]; then
         if command -v matugen >/dev/null 2>&1 && [ -f "$wall" ]; then
             matugen image "$wall" --prefer "$prefer" -m "$mode" -j hex --dry-run 2>/dev/null > "$cache_json.tmp" \
                 && mv "$cache_json.tmp" "$cache_json" || rm -f "$cache_json.tmp"
@@ -86,11 +86,12 @@ if [ -d "$kitty_dir" ]; then
 
     generated=0
     if command -v python3 >/dev/null 2>&1 && [ -s "$cache_json" ]; then
-        python3 - "$cache_json" "$kitty_dir/cleamshin.conf" "$name" "$mode" <<'PYEOF'
+        python3 - "$cache_json" "$kitty_dir/cleamshin.conf" "$name" "$mode" "$accent" "$accent2" "$onaccent" <<'PYEOF'
 import json
 import sys
 
 src, dst, name, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+theme_accent, theme_accent2, theme_on_accent = sys.argv[5], sys.argv[6], sys.argv[7]
 data = json.load(open(src))
 base = {k.lower(): v for k, v in data.get("base16", {}).items()}
 colors = data.get("colors", {})
@@ -114,8 +115,8 @@ base00 = pick(base["base00"])
 base05 = pick(base["base05"])
 bg = role("background", base00)
 fg = role("on_background", base05)
-accent = role("primary", pick(base["base0d"]))
-on_accent = role("on_primary", bg)
+accent = theme_accent or role("primary", pick(base["base0d"]))
+on_accent = theme_on_accent or role("on_primary", bg)
 outline = role("outline", fg)
 
 ansi = {
@@ -166,7 +167,7 @@ lines = [
     f"cursor_text_color     {on_accent}",
     f"selection_foreground  {on_accent}",
     f"selection_background  {accent}",
-    f"url_color             {role('tertiary', accent)}",
+    f"url_color             {theme_accent2 or role('tertiary', accent)}",
     f"active_border_color   {accent}",
     f"inactive_border_color {outline}",
     "",
@@ -239,7 +240,7 @@ if [ -d "$waybar_dir" ]; then
     wb_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/cleamshin"
     wb_cache="$wb_cache_dir/matugen-${name}-${wb_mode}.json"
     mkdir -p "$wb_cache_dir"
-    if [ ! -s "$wb_cache" ] || [ "$wb_wall" -nt "$wb_cache" ]; then
+    if [ ! -s "$wb_cache" ] || [ "$wb_wall" -nt "$wb_cache" ] || [ "$CONF" -nt "$wb_cache" ]; then
         if command -v matugen >/dev/null 2>&1 && [ -f "$wb_wall" ]; then
             matugen image "$wb_wall" --prefer "$wb_prefer" -m "$wb_mode" -j hex --dry-run 2>/dev/null > "$wb_cache.tmp" \
                 && mv "$wb_cache.tmp" "$wb_cache" || rm -f "$wb_cache.tmp"
@@ -247,13 +248,15 @@ if [ -d "$waybar_dir" ]; then
     fi
 
     if command -v python3 >/dev/null 2>&1 && [ -s "$wb_cache" ]; then
-        python3 - "$wb_cache" "$waybar_dir/colors.css" "$wb_mode" <<'PYEOF'
+        python3 - "$wb_cache" "$waybar_dir/colors.css" "$wb_mode" "$accent" "$accent2" <<'PYEOF'
 import json
 import sys
 
 data = json.load(open(sys.argv[1]))
 colors = data.get("colors", {})
 mode = sys.argv[3]
+theme_accent = sys.argv[4]
+theme_accent2 = sys.argv[5]
 
 
 def pick(name, fallback):
@@ -270,8 +273,8 @@ values = {
     "bgAlt": pick("surface_container", "#1a1c22"),
     "fg": pick("on_background", "#e3e4ea"),
     "muted": pick("outline", "#8d9199"),
-    "accent": pick("primary", "#a1cafd"),
-    "accent2": pick("tertiary", "#d7bee4"),
+    "accent": theme_accent or pick("primary", "#a1cafd"),
+    "accent2": theme_accent2 or pick("tertiary", "#d7bee4"),
     "danger": pick("error", "#ffb4ab"),
 }
 

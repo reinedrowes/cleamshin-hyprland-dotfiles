@@ -1,15 +1,17 @@
 -- Cleamshin theme: Phlox
--- Generated from phlox.jpg with matugen (dark mode).
+-- Generated from phlox.jpg with matugen, seeded with the wallpaper's
+-- dominant flower color (#c46484): the default image extraction picked
+-- the olive foliage, which clashed with the pink phlox.
 return {
     name = "Phlox",
     wallpaper = "phlox.jpg",
 
-    bg = "#14140c",
-    bgAlt = "#202018",
-    fg = "#e6e3d6",
-    muted = "#939182",
-    accent = "#c9cb77",
-    accent2 = "#a3d0be",
-    accentText = "#313300",
+    bg = "#191113",
+    bgAlt = "#261d1f",
+    fg = "#efdfe1",
+    muted = "#9e8c90",
+    accent = "#ffb1c7",
+    accent2 = "#eebd93",
+    accentText = "#541d31",
     danger = "#ffb4ab",
 }
