@@ -341,6 +341,14 @@ link "$CONFIG/cleamshin/kitty/kitty.conf" "$CONFIG/kitty/kitty.conf"
 link "$CONFIG/cleamshin/wlogout/layout" "$CONFIG/wlogout/layout"
 link "$CONFIG/cleamshin/gtk/gtk-3.0/settings.ini" "$CONFIG/gtk-3.0/settings.ini"
 link "$CONFIG/cleamshin/gtk/gtk-3.0/gtk.css" "$CONFIG/gtk-3.0/gtk.css"
+link "$CONFIG/cleamshin/gtk/gtk-4.0/settings.ini" "$CONFIG/gtk-4.0/settings.ini"
+
+# Dark mode for GTK/libadwaita apps (Qt follows GTK via the platform theme).
+if have gsettings && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
+    ok "GTK color scheme: prefer-dark"
+fi
 
 # Waybar (optional backend). config.jsonc is rendered by waybar-set.sh
 # (it embeds the bar position), so only the styles are linked here.

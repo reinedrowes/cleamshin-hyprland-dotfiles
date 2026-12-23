@@ -135,6 +135,7 @@ git pull
 | `kitty/kitty.conf` | `~/.config/kitty/kitty.conf` |
 | `wlogout/layout` | `~/.config/wlogout/layout` |
 | `gtk/gtk-3.0/*` | `~/.config/gtk-3.0/*` |
+| `gtk/gtk-4.0/settings.ini` | `~/.config/gtk-4.0/settings.ini` |
 | `waybar/` | `~/.config/waybar/` (styles linked, `config.jsonc` generated) |
 | `fastfetch/config.jsonc` | `~/.config/fastfetch/config.jsonc` |
 | `apps/cleamshin-files.desktop` | `~/.local/share/applications/` (generated with an absolute Exec) |
