@@ -1258,7 +1258,7 @@ FloatingWindow {
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: "Hyprland dotfiles  ·  v1.0"
+                                text: "Hyprland dotfiles  ·  v1.1"
                                 font.family: win.uiFont
                                 font.pixelSize: 10
                                 color: Theme.muted
@@ -1304,7 +1304,7 @@ FloatingWindow {
                                 InfoLine { label: "Window manager"; value: "Hyprland" }
                                 InfoLine { label: "Shell"; value: "Quickshell" }
                                 InfoLine { label: "Bar"; value: "Island + Waybar" }
-                                InfoLine { label: "Themes"; value: "5 + wallpaper theme" }
+                                InfoLine { label: "Themes"; value: "12 + wallpaper theme" }
                                 InfoLine { label: "Font"; value: "JetBrains Mono" }
                                 InfoLine { label: "Components"; value: "Island, Dock, OSD, Settings, Rofi, Wlogout" }
                             }
