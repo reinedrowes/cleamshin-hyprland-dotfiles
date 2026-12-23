@@ -1121,6 +1121,12 @@ FloatingWindow {
                         radius: 28
                         color: Theme.bgAlt
                         implicitHeight: deviceColumn.height + 40
+                        transform: Translate {
+                            x: win.reveal && win.page === "system" ? 0 : 26
+                            Behavior on x {
+                                NumberAnimation { duration: 460; easing.type: Easing.OutQuint }
+                            }
+                        }
 
                         Column {
                             id: deviceColumn
@@ -1249,6 +1255,15 @@ FloatingWindow {
                         radius: 24
                         color: Theme.bgAlt
                         implicitHeight: 78
+                        transform: Translate {
+                            x: win.reveal && win.page === "system" ? 0 : 26
+                            Behavior on x {
+                                SequentialAnimation {
+                                    PauseAnimation { duration: win.reveal && win.page === "system" ? 40 : 0 }
+                                    NumberAnimation { duration: 460; easing.type: Easing.OutQuint }
+                                }
+                            }
+                        }
 
                         RowLayout {
                             anchors.fill: parent
@@ -1336,6 +1351,15 @@ FloatingWindow {
                         radius: 24
                         color: Theme.bgAlt
                         implicitHeight: powerColumn.height + 34
+                        transform: Translate {
+                            x: win.reveal && win.page === "system" ? 0 : 26
+                            Behavior on x {
+                                SequentialAnimation {
+                                    PauseAnimation { duration: win.reveal && win.page === "system" ? 80 : 0 }
+                                    NumberAnimation { duration: 460; easing.type: Easing.OutQuint }
+                                }
+                            }
+                        }
 
                         Column {
                             id: powerColumn
