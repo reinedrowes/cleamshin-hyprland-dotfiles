@@ -121,7 +121,9 @@ struct FilesApp {
     all_entries: Vec<FileEntry>,
     filter: String,
     fade_started: Option<std::time::Instant>,
-    selected: Option<usize>,
+    selected: Vec<usize>,
+    marquee_start: Option<egui::Pos2>,
+    marquee_end: egui::Pos2,
     back: Vec<PathBuf>,
     forward: Vec<PathBuf>,
     show_hidden: bool,
@@ -223,7 +225,9 @@ impl FilesApp {
             all_entries: Vec::new(),
             filter: String::new(),
             fade_started: None,
-            selected: None,
+            selected: Vec::new(),
+            marquee_start: None,
+            marquee_end: egui::Pos2::ZERO,
             back: Vec::new(),
             forward: Vec::new(),
             show_hidden: true,
@@ -460,7 +464,7 @@ impl FilesApp {
                 .cloned()
                 .collect()
         };
-        self.selected = None;
+        self.selected.clear();
     }
 
     fn navigate(&mut self, path: PathBuf) {
@@ -1278,6 +1282,30 @@ impl FilesApp {
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             let mut ctx_action: Option<(Action, usize)> = None;
+
+            // Background interaction for click-to-clear and rubber-band selection.
+            let bg = ui.interact(
+                ui.available_rect_before_wrap(),
+                ui.id().with("marquee-grid"),
+                egui::Sense::click_and_drag(),
+            );
+            if bg.clicked() {
+                self.selected.clear();
+            }
+            if bg.drag_started() {
+                if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                    self.marquee_start = Some(pos);
+                    self.marquee_end = pos;
+                }
+            }
+            if bg.dragged() {
+                if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                    self.marquee_end = pos;
+                    ui.ctx().request_repaint();
+                }
+            }
+            let mut tile_rects: Vec<(usize, egui::Rect)> = Vec::new();
+
             let mut i = 0;
             while i < entries.len() {
                 ui.horizontal(|ui| {
@@ -1291,6 +1319,7 @@ impl FilesApp {
                             egui::vec2(tile_w, tile_h),
                             egui::Sense::click_and_drag(),
                         );
+                        tile_rects.push((idx, rect));
 
                         if resp.drag_started() {
                             self.dragging = Some(entry.path.clone());
@@ -1303,7 +1332,7 @@ impl FilesApp {
                             }
                         }
                         let hover_t = ui.ctx().animate_bool(ui.id().with(("gh", idx)), resp.hovered());
-                        let sel_t = ui.ctx().animate_bool(ui.id().with(("gs", idx)), self.selected == Some(idx));
+                        let sel_t = ui.ctx().animate_bool(ui.id().with(("gs", idx)), self.selected.contains(&idx));
                         let painter = ui.painter();
 
                         if sel_t > 0.01 {
@@ -1388,10 +1417,10 @@ impl FilesApp {
                         });
 
                         if resp.clicked() {
-                            self.selected = Some(idx);
+                            self.selected = vec![idx];
                         }
                         if resp.double_clicked() {
-                            self.selected = Some(idx);
+                            self.selected = vec![idx];
                             self.open(idx);
                         }
                     }
@@ -1401,6 +1430,26 @@ impl FilesApp {
 
             if let Some((action, idx)) = ctx_action {
                 self.apply_action(action, idx);
+            }
+
+            let marquee_rect = self
+                .marquee_start
+                .map(|start| egui::Rect::from_two_pos(start, self.marquee_end));
+            if let Some(rect) = marquee_rect {
+                ui.painter()
+                    .rect_filled(rect, 0.0, Self::with_alpha(ACCENT, 0.16));
+                ui.painter()
+                    .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, ACCENT));
+            }
+            if bg.drag_stopped() {
+                if let Some(rect) = marquee_rect {
+                    self.selected = tile_rects
+                        .iter()
+                        .filter(|(_, r)| r.intersects(rect))
+                        .map(|(i, _)| *i)
+                        .collect();
+                }
+                self.marquee_start = None;
             }
         });
 
@@ -1438,17 +1487,17 @@ impl eframe::App for FilesApp {
         let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
 
         if up && !typing {
-            let cur = self.selected.unwrap_or(0);
-            self.selected = Some(cur.saturating_sub(1));
+            let cur = self.selected.first().copied().unwrap_or(0);
+            self.selected = vec![cur.saturating_sub(1)];
         }
         if down && !typing {
-            let cur = self.selected.map(|s| s + 1).unwrap_or(0);
+            let cur = self.selected.last().map(|s| s + 1).unwrap_or(0);
             if cur < self.entries.len() {
-                self.selected = Some(cur);
+                self.selected = vec![cur];
             }
         }
         if enter && !typing {
-            if let Some(sel) = self.selected {
+            if let Some(sel) = self.selected.first().copied() {
                 self.open(sel);
             }
         }
@@ -1491,7 +1540,7 @@ impl eframe::App for FilesApp {
             )
         });
         if copy_key && !typing {
-            if let Some(e) = self.selected.and_then(|i| self.entries.get(i)) {
+            if let Some(e) = self.selected.first().and_then(|i| self.entries.get(*i)) {
                 self.clipboard = Some(e.path.clone());
             }
         }
@@ -1499,7 +1548,7 @@ impl eframe::App for FilesApp {
             self.paste();
         }
         if f2 && !typing {
-            if let Some(e) = self.selected.and_then(|i| self.entries.get(i)) {
+            if let Some(e) = self.selected.first().and_then(|i| self.entries.get(*i)) {
                 self.rename_target = Some(e.path.clone());
                 self.rename_text = e.name.clone();
             }
@@ -1507,7 +1556,8 @@ impl eframe::App for FilesApp {
         if del && !typing {
             let target = self
                 .selected
-                .and_then(|i| self.entries.get(i))
+                .first()
+                .and_then(|i| self.entries.get(*i))
                 .map(|e| e.path.clone());
             if let Some(path) = target {
                 if let Some(trashed) = Self::trash(&path) {
@@ -1831,7 +1881,7 @@ impl eframe::App for FilesApp {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    let chosen = self.selected.and_then(|i| self.entries.get(i));
+                    let chosen = self.selected.first().and_then(|i| self.entries.get(*i));
                     match chosen {
                         Some(e) => {
                             ui.label(egui::RichText::new(&e.name).color(FG).size(10.5));
@@ -1881,6 +1931,31 @@ impl eframe::App for FilesApp {
                     let width = ui.available_width();
                     let entries = self.entries.clone();
                     let mut ctx_action: Option<(Action, usize)> = None;
+
+                    // Background interaction for click-to-clear and the
+                    // rubber-band selection rectangle.
+                    let bg = ui.interact(
+                        ui.available_rect_before_wrap(),
+                        ui.id().with("marquee-bg"),
+                        egui::Sense::click_and_drag(),
+                    );
+                    if bg.clicked() {
+                        self.selected.clear();
+                    }
+                    if bg.drag_started() {
+                        if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                            self.marquee_start = Some(pos);
+                            self.marquee_end = pos;
+                        }
+                    }
+                    if bg.dragged() {
+                        if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
+                            self.marquee_end = pos;
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    let mut row_rects: Vec<(usize, egui::Rect)> = Vec::new();
+
                     for (i, entry) in entries.iter().enumerate() {
                         let suffix = if entry.is_dir { "/" } else { "" };
                         let text = format!("{}{}", entry.name, suffix);
@@ -1890,6 +1965,7 @@ impl eframe::App for FilesApp {
                             egui::vec2(width, 30.0),
                             egui::Sense::click_and_drag(),
                         );
+                        row_rects.push((i, rect));
 
                         if resp.drag_started() {
                             self.dragging = Some(entry.path.clone());
@@ -1902,7 +1978,7 @@ impl eframe::App for FilesApp {
                             }
                         }
                         let hover_t = ui.ctx().animate_bool(ui.id().with(("h", i)), resp.hovered());
-                        let sel_t = ui.ctx().animate_bool(ui.id().with(("s", i)), self.selected == Some(i));
+                        let sel_t = ui.ctx().animate_bool(ui.id().with(("s", i)), self.selected.contains(&i));
                         if sel_t > 0.01 {
                             ui.scroll_to_rect(rect, None);
                             ui.painter().rect_filled(rect, egui::Rounding::same(8.0), Self::with_alpha(ACCENT, 0.9 * sel_t));
@@ -1992,16 +2068,36 @@ impl eframe::App for FilesApp {
                         });
 
                         if resp.clicked() {
-                            self.selected = Some(i);
+                            self.selected = vec![i];
                         }
                         if resp.double_clicked() {
-                            self.selected = Some(i);
+                            self.selected = vec![i];
                             self.open(i);
                         }
                     }
 
                     if let Some((action, i)) = ctx_action {
                         self.apply_action(action, i);
+                    }
+
+                    let marquee_rect = self
+                        .marquee_start
+                        .map(|start| egui::Rect::from_two_pos(start, self.marquee_end));
+                    if let Some(rect) = marquee_rect {
+                        ui.painter()
+                            .rect_filled(rect, 0.0, Self::with_alpha(ACCENT, 0.16));
+                        ui.painter()
+                            .rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, ACCENT));
+                    }
+                    if bg.drag_stopped() {
+                        if let Some(rect) = marquee_rect {
+                            self.selected = row_rects
+                                .iter()
+                                .filter(|(_, r)| r.intersects(rect))
+                                .map(|(i, _)| *i)
+                                .collect();
+                        }
+                        self.marquee_start = None;
                     }
 
                     if nav_alpha < 1.0 {

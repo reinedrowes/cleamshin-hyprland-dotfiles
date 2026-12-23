@@ -26,14 +26,14 @@ FloatingWindow {
         win.search = "";
     }
 
-    readonly property var pageOrder: ["main", "appearance", "island", "waybar", "dock", "notifications", "system", "keys", "about", "actions", "wallpaper"]
+    readonly property var pageOrder: ["main", "appearance", "island", "waybar", "dock", "notifications", "system", "keys", "about", "wallpaper"]
     readonly property int currentIndex: pageOrder.indexOf(page)
 
     function pageOffset(target) {
         const i = pageOrder.indexOf(target);
         if (i < 0 || i === currentIndex)
             return 0;
-        return i < currentIndex ? -26 : 26;
+        return i < currentIndex ? -48 : 48;
     }
 
     readonly property string pageTitle: {
@@ -47,7 +47,6 @@ FloatingWindow {
             case "keys": return "Keybinds";
             case "about": return "About";
             case "wallpaper": return "Wallpaper";
-            case "actions": return "Actions";
             default: return "Settings";
         }
     }
@@ -153,7 +152,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("main")
                     y: win.page === "main" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 color: Theme.bgAlt
@@ -250,7 +251,11 @@ FloatingWindow {
             // ============ MAIN ============
             Flickable {
                 anchors.fill: parent
-                visible: win.page === "main"
+                opacity: win.page === "main" ? 1 : 0
+                visible: opacity > 0
+                scale: win.page === "main" ? 1 : 0.92
+                Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 contentWidth: width
                 contentHeight: mainCol.height
                 clip: true
@@ -340,16 +345,6 @@ FloatingWindow {
                         visible: win.matches(title)
                         onClicked: win.go("about")
                     }
-
-                    CategoryRow {
-                        revealIndex: 8
-                        title: "Actions"
-                        sub: "Wallpaper, menu, power, lock…"
-                        glyph: "\uf085"
-                        bubbleColor: Theme.accent2
-                        visible: win.matches(title)
-                        onClicked: win.go("actions")
-                    }
                 }
             }
 
@@ -362,7 +357,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("appearance")
                     y: win.page === "appearance" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -483,7 +480,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("island")
                     y: win.page === "island" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -654,7 +653,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("waybar")
                     y: win.page === "waybar" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
 
@@ -812,7 +813,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("dock")
                     y: win.page === "dock" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -989,7 +992,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("notifications")
                     y: win.page === "notifications" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -1031,7 +1036,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("system")
                     y: win.page === "system" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -1130,7 +1137,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("keys")
                     y: win.page === "keys" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
                 contentWidth: width
@@ -1191,7 +1200,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("about")
                     y: win.page === "about" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
 
@@ -1341,7 +1352,9 @@ FloatingWindow {
                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
                 transform: Translate {
+                    x: win.pageOffset("wallpaper")
                     y: win.page === "wallpaper" ? 0 : 10
+                    Behavior on x { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                     Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                 }
 
@@ -1372,44 +1385,6 @@ FloatingWindow {
                         font.family: win.uiFont
                         font.pixelSize: 8
                         color: Theme.muted
-                    }
-                }
-            }
-
-            // ============ ACTIONS ============
-            Flickable {
-                anchors.fill: parent
-                opacity: win.page === "actions" ? 1 : 0
-                visible: opacity > 0
-                scale: win.page === "actions" ? 1 : 0.92
-                Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.05 } }
-                transform: Translate {
-                    y: win.page === "actions" ? 0 : 10
-                    Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
-                }
-                contentWidth: width
-                contentHeight: actionsCol.height
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-
-                Column {
-                    id: actionsCol
-                    width: parent.width
-                    spacing: 4
-
-                    SectionLabel { text: "QUICK ACTIONS" }
-
-                    Flow {
-                        width: parent.width
-                        spacing: 6
-
-                        SettingChip { text: "Wallpaper"; onClicked: win.run("wallpaper-menu.sh") }
-                        SettingChip { text: "App menu"; onClicked: Quickshell.execDetached([Theme.cfgRoot + "/rofi/launch.sh"]) }
-                        SettingChip { text: "Power"; onClicked: Quickshell.execDetached([Theme.cfgRoot + "/rofi/powermenu.sh"]) }
-                        SettingChip { text: "Lock"; onClicked: win.run("lock.sh") }
-                        SettingChip { text: "Files"; onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/cleamshin-files-gui"]) }
-                        SettingChip { text: "Reload bar"; onClicked: win.run("reload-bar.sh") }
                     }
                 }
             }
