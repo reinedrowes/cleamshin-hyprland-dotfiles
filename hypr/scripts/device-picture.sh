@@ -32,7 +32,7 @@ for i in "${!names[@]}"; do
         for old in "$BASE/device"/images.* "$BASE/device"/device.*; do
             [ -f "$old" ] && mv -f "$old" "$BASE/device/previous-image.bak"
         done
-        cp "${images[$i]}" "$BASE/device/images.${images[$i]##*.}"
+        "$BASE/hypr/scripts/device-image.sh" "${images[$i]}" "$BASE/device" >/dev/null
         break
     fi
 done

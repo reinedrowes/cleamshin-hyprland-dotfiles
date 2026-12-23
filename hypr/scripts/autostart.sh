@@ -33,6 +33,11 @@ if have cliphist && have wl-paste; then
     wl-paste --type image --watch cliphist store >/dev/null 2>&1 &
 fi
 
+# Notifications
+if have mako; then
+    pgrep -x mako >/dev/null || mako >/dev/null 2>&1 &
+fi
+
 # Idle management
 if have hypridle; then
     hypridle >/dev/null 2>&1 &

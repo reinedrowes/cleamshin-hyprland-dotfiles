@@ -783,7 +783,7 @@ FloatingWindow {
                         }
                         SettingChip {
                             text: "Open config"
-                            onClicked: Quickshell.execDetached(["cleamshin-files-gui", Theme.cfgRoot + "/waybar"])
+                            onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/cleamshin-files-gui", Theme.cfgRoot + "/waybar"])
                         }
                         SettingChip {
                             text: "Theme colors"
@@ -1323,7 +1323,7 @@ FloatingWindow {
                         }
                         SettingChip {
                             text: "Config folder"
-                            onClicked: Quickshell.execDetached(["cleamshin-files-gui", Theme.cfgRoot])
+                            onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/cleamshin-files-gui", Theme.cfgRoot])
                         }
                         SettingChip {
                             text: "Keybinds"
@@ -1408,7 +1408,7 @@ FloatingWindow {
                         SettingChip { text: "App menu"; onClicked: Quickshell.execDetached([Theme.cfgRoot + "/rofi/launch.sh"]) }
                         SettingChip { text: "Power"; onClicked: Quickshell.execDetached([Theme.cfgRoot + "/rofi/powermenu.sh"]) }
                         SettingChip { text: "Lock"; onClicked: win.run("lock.sh") }
-                        SettingChip { text: "Files"; onClicked: Quickshell.execDetached(["cleamshin-files-gui"]) }
+                        SettingChip { text: "Files"; onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/cleamshin-files-gui"]) }
                         SettingChip { text: "Reload bar"; onClicked: win.run("reload-bar.sh") }
                     }
                 }

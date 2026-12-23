@@ -42,7 +42,8 @@ NetworkManager and Bluetooth.
 | Core | `hyprland` `quickshell` `rofi` `kitty` `xdg-utils` `python` `fish` `xdg-desktop-portal-hyprland` |
 | Fonts | `ttf-jetbrains-mono-nerd` `noto-fonts` |
 | Themes / wallpaper / logout (AUR) | `matugen` `awww` `wlogout` (or `swww`/`hyprpaper`) |
-| Bar, lock, screenshots, clipboard | `waybar` `hyprlock` `hypridle` `grim` `slurp` `wl-clipboard` `cliphist` `brightnessctl` `playerctl` `curl` `fastfetch` |
+| Bar, lock, notifications, screenshots, clipboard | `waybar` `hyprlock` `hypridle` `mako` `grim` `slurp` `wl-clipboard` `cliphist` `brightnessctl` `playerctl` `curl` `fastfetch` |
+| Device picture | `imagemagick` (background removal; `rembg` or `ffmpeg` also work) |
 | Desktop services | `networkmanager` `bluez` `bluez-utils` `polkit-gnome` |
 | Rust tools | `rust` (or `rustup`) |
 
@@ -57,9 +58,9 @@ sudo pacman -S --needed hyprland quickshell rofi kitty xdg-utils python \
 #   then install yay or paru
 yay -S --needed matugen awww wlogout
 
-sudo pacman -S --needed waybar hyprlock hypridle grim slurp \
+sudo pacman -S --needed waybar hyprlock hypridle mako grim slurp \
     wl-clipboard cliphist brightnessctl playerctl curl fastfetch \
-    networkmanager bluez bluez-utils polkit-gnome
+    networkmanager bluez bluez-utils polkit-gnome imagemagick
 
 sudo pacman -S --needed rust          # or: rustup default stable
 ```
@@ -135,7 +136,7 @@ git pull
 | `gtk/gtk-3.0/*` | `~/.config/gtk-3.0/*` |
 | `waybar/` | `~/.config/waybar/` (styles linked, `config.jsonc` generated) |
 | `fastfetch/config.jsonc` | `~/.config/fastfetch/config.jsonc` |
-| `apps/cleamshin-files.desktop` | `~/.local/share/applications/` |
+| `apps/cleamshin-files.desktop` | `~/.local/share/applications/` (generated with an absolute Exec) |
 
 ## Keybinds
 
