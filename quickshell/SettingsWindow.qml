@@ -1257,13 +1257,36 @@ FloatingWindow {
                                     smooth: true
                                 }
 
-                                Text {
+                                Row {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "cleamshin"
-                                    font.family: win.uiFont
-                                    font.pixelSize: 26
-                                    font.weight: Font.Bold
-                                    color: Theme.fg
+
+                                    Repeater {
+                                        model: "cleamshin".split("")
+
+                                        delegate: Text {
+                                            required property string modelData
+                                            required property int index
+
+                                            text: modelData
+                                            font.family: win.uiFont
+                                            font.pixelSize: 26
+                                            font.weight: Font.Bold
+                                            color: Theme.fg
+
+                                            opacity: win.page === "about" ? 1 : 0
+                                            scale: win.page === "about" ? 1 : 0.3
+
+                                            Behavior on opacity {
+                                                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                            }
+                                            Behavior on scale {
+                                                SequentialAnimation {
+                                                    PauseAnimation { duration: win.page === "about" ? index * 45 : 0 }
+                                                    NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
