@@ -16,6 +16,27 @@ FloatingWindow {
     property string page: "main"
     property bool dndOn: false
 
+    // One-by-one reveal of the About wordmark. Driven by a timer so it
+    // restarts reliably every time the page is shown.
+    readonly property string wordmark: "cleamshin"
+    property int wordReveal: 0
+
+    function replayWordmark() {
+        wordReveal = 1;
+        wordTimer.restart();
+    }
+
+    Timer {
+        id: wordTimer
+        interval: 45
+        repeat: true
+        onTriggered: {
+            win.wordReveal += 1;
+            if (win.wordReveal >= win.wordmark.length)
+                stop();
+        }
+    }
+
     visible: settingsOpen
     color: Theme.bg
     implicitWidth: 560
@@ -1277,7 +1298,7 @@ FloatingWindow {
                                     anchors.verticalCenter: parent.verticalCenter
 
                                     Repeater {
-                                        model: "cleamshin".split("")
+                                        model: win.wordmark.split("")
 
                                         delegate: Text {
                                             required property string modelData
@@ -1289,17 +1310,14 @@ FloatingWindow {
                                             font.weight: Font.Bold
                                             color: Theme.fg
 
-                                            opacity: win.page === "about" ? 1 : 0
-                                            scale: win.page === "about" ? 1 : 0.3
+                                            opacity: index < win.wordReveal ? 1 : 0
+                                            scale: index < win.wordReveal ? 1 : 0.3
 
                                             Behavior on opacity {
-                                                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                                             }
                                             Behavior on scale {
-                                                SequentialAnimation {
-                                                    PauseAnimation { duration: win.page === "about" ? index * 45 : 0 }
-                                                    NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
-                                                }
+                                                NumberAnimation { duration: 380; easing.type: Easing.OutBack; easing.overshoot: 1.7 }
                                             }
                                         }
                                     }
@@ -1433,8 +1451,19 @@ FloatingWindow {
     Connections {
         target: win
         function onPageChanged() {
-            if (win.page === "about")
+            if (win.page === "about") {
                 aboutLogo.spinAngle += 360;
+                win.replayWordmark();
+            } else {
+                wordTimer.stop();
+                win.wordReveal = 0;
+            }
+        }
+        function onSettingsOpenChanged() {
+            if (win.settingsOpen && win.page === "about") {
+                aboutLogo.spinAngle += 360;
+                win.replayWordmark();
+            }
         }
     }
 
