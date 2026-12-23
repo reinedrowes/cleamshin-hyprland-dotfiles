@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Cleamshin installer - links the dotfiles into ~/.config and builds the
-# Rust tools.
-#
-# Usage: ./install.sh [options]
-#   --no-reload       Do not reload Hyprland while installing
-#   --no-rust         Skip building the Rust tools
-#   --tty-autostart   Start Hyprland when logging in on tty1
-#   --device-image <path>  Folder or image for the Devices-tab picture
-#   -h, --help        Show this help
+# Cleamshin installer - links the dotfiles into ~/.config, optionally
+# installs the dependencies and builds the Rust tools.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -17,23 +10,39 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 NO_RELOAD=0
 NO_RUST=0
 TTY_AUTOSTART=0
+INSTALL_DEPS=0
+FISH_SHELL=0
 DEVICE_IMAGE=""
 WARNINGS=()
 
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [options]
+
+  --install-deps        Install missing packages (pacman, AUR, Rust) and
+                        enable the NetworkManager/Bluetooth services
+  --fish-shell          Set fish as the login shell
+  --tty-autostart       Start Hyprland on tty1 (implies --fish-shell)
+  --no-reload           Do not reload Hyprland while installing
+  --no-rust             Skip building the Rust tools
+  --device-image <path> Folder or image for the Devices-tab picture
+  -h, --help            Show this help
+EOF
+}
+
 while [ $# -gt 0 ]; do
     case "$1" in
+        --install-deps) INSTALL_DEPS=1 ;;
+        --fish-shell) FISH_SHELL=1 ;;
+        --tty-autostart) TTY_AUTOSTART=1; FISH_SHELL=1 ;;
         --no-reload) NO_RELOAD=1 ;;
         --no-rust) NO_RUST=1 ;;
-        --tty-autostart) TTY_AUTOSTART=1 ;;
         --device-image)
             DEVICE_IMAGE="${2:-}"
             shift
             ;;
         --device-image=*) DEVICE_IMAGE="${1#*=}" ;;
-        -h|--help)
-            sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-            exit 0
-            ;;
+        -h|--help) usage; exit 0 ;;
         *)
             echo "unknown option: $1 (see --help)" >&2
             exit 2
@@ -97,6 +106,130 @@ link() { # link <source> <target>
     ok "Linked $dst"
 }
 
+# Packages installed by --install-deps. Keep this list in sync with README.md.
+PACMAN_PKGS=(
+    # core
+    hyprland quickshell rofi-wayland kitty xdg-utils python
+    ttf-jetbrains-mono-nerd noto-fonts fish
+    # bar, lock, screenshots, clipboard
+    waybar wlogout hyprlock hypridle grim slurp wl-clipboard cliphist
+    brightnessctl playerctl curl fastfetch
+    # desktop integration
+    networkmanager bluez bluez-utils polkit-gnome
+    xdg-desktop-portal-hyprland
+)
+AUR_PKGS=(matugen awww)
+
+install_deps() {
+    if ! have pacman; then
+        warn "--install-deps only supports Arch-based systems; install the packages manually"
+        return
+    fi
+
+    local -a SUDO=()
+    if [ "$(id -u)" -ne 0 ]; then
+        if have sudo; then
+            SUDO=(sudo)
+        else
+            warn "sudo is required to install packages"
+            return
+        fi
+    fi
+
+    local -a pkgs=()
+    local p
+    for p in "${PACMAN_PKGS[@]}"; do
+        pacman -Qq "$p" >/dev/null 2>&1 && continue
+        # A plain rofi install already provides the binary; don't force a swap.
+        if [ "$p" = "rofi-wayland" ] && pacman -Qq rofi >/dev/null 2>&1; then
+            continue
+        fi
+        pkgs+=("$p")
+    done
+    if [ "${#pkgs[@]}" -gt 0 ]; then
+        say "pacman: ${pkgs[*]}"
+        "${SUDO[@]}" pacman -S --needed --noconfirm "${pkgs[@]}" || warn "pacman failed - install the packages above manually"
+    else
+        ok "Pacman packages already installed"
+    fi
+
+    # AUR packages (an AUR helper is needed for these).
+    local -a aur_missing=()
+    for p in "${AUR_PKGS[@]}"; do
+        pacman -Qq "$p" >/dev/null 2>&1 || aur_missing+=("$p")
+    done
+    if [ "${#aur_missing[@]}" -gt 0 ]; then
+        local helper=""
+        local h
+        for h in yay paru; do
+            if have "$h"; then helper="$h"; break; fi
+        done
+        if [ -n "$helper" ]; then
+            say "AUR ($helper): ${aur_missing[*]}"
+            "$helper" -S --needed --noconfirm "${aur_missing[@]}" || warn "AUR install failed - install ${aur_missing[*]} manually"
+        else
+            warn "No AUR helper found - install ${aur_missing[*]} with yay/paru (or from the AUR)"
+        fi
+    fi
+
+    # Rust toolchain for the settings engine and file managers.
+    if ! have cargo; then
+        if have rustup; then
+            say "rustup: installing the stable toolchain"
+            rustup default stable || warn "rustup failed - run 'rustup default stable' manually"
+        else
+            say "pacman: rust"
+            "${SUDO[@]}" pacman -S --needed --noconfirm rust || warn "could not install rust"
+        fi
+    fi
+
+    # Services used by the bar applets.
+    if [ -d /run/systemd/system ]; then
+        "${SUDO[@]}" systemctl enable --now NetworkManager >/dev/null 2>&1 \
+            || warn "could not enable NetworkManager"
+        if pacman -Qq bluez >/dev/null 2>&1; then
+            "${SUDO[@]}" systemctl enable --now bluetooth >/dev/null 2>&1 \
+                || warn "could not enable bluetooth"
+        fi
+    fi
+}
+
+setup_fish() {
+    if ! have fish; then
+        warn "fish is not installed - skipping the fish setup"
+        return
+    fi
+
+    local fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish"
+    mkdir -p "$fish_dir/conf.d"
+
+    cat > "$fish_dir/conf.d/cleamshin-env.fish" <<'EOF'
+# Added by the Cleamshin installer: the Rust tools live in ~/.local/bin.
+if test -d "$HOME/.local/bin"
+    fish_add_path --prepend --global "$HOME/.local/bin"
+end
+EOF
+    ok "Fish environment: $fish_dir/conf.d/cleamshin-env.fish"
+
+    if [ "$TTY_AUTOSTART" -eq 1 ]; then
+        link "$ROOT/fish/cleamshin-tty.fish" "$fish_dir/conf.d/cleamshin-tty.fish"
+    fi
+
+    if [ "$FISH_SHELL" -eq 1 ]; then
+        local fish_bin login_shell
+        fish_bin="$(command -v fish)"
+        login_shell="$(getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7 || true)"
+        if [ "$login_shell" = "$fish_bin" ]; then
+            ok "Fish is already the login shell"
+        elif [ -t 0 ]; then
+            say "Changing the login shell to $fish_bin (chsh may ask for your password)"
+            chsh -s "$fish_bin" || warn "could not change the login shell - run: chsh -s $fish_bin"
+        else
+            warn "Not an interactive terminal - run: chsh -s $fish_bin"
+        fi
+    fi
+}
+
 banner
 
 # ------------------------------------------------------------------
@@ -123,7 +256,47 @@ case "$DISTRO_ID" in
         ;;
 esac
 
-# Pin the detected distro logo for the Devices tab.
+if [ "$INSTALL_DEPS" -eq 1 ]; then
+    install_deps
+fi
+
+missing_required=()
+missing_optional=()
+
+require_cmd() { have "$1" || missing_required+=("$2"); }
+optional_cmd() { have "$1" || missing_optional+=("$2"); }
+
+if ! have hyprland && ! have Hyprland; then missing_required+=(hyprland); fi
+require_cmd qs quickshell
+require_cmd rofi rofi
+require_cmd kitty kitty
+require_cmd python3 python
+require_cmd fish fish
+require_cmd matugen matugen
+optional_cmd awww awww
+optional_cmd waybar waybar
+optional_cmd wlogout wlogout
+optional_cmd hyprlock hyprlock
+optional_cmd grim grim
+optional_cmd slurp slurp
+optional_cmd wl-copy wl-clipboard
+optional_cmd cliphist cliphist
+optional_cmd brightnessctl brightnessctl
+optional_cmd playerctl playerctl
+optional_cmd curl curl
+optional_cmd fastfetch fastfetch
+
+if [ "${#missing_required[@]}" -gt 0 ]; then
+    warn "Missing required: ${missing_required[*]} (see README.md, or rerun with --install-deps)"
+else
+    ok "Required dependencies found"
+fi
+if [ "${#missing_optional[@]}" -gt 0 ]; then
+    say "Optional, not installed: ${missing_optional[*]}"
+fi
+
+# Pin the detected distro logo for the Devices tab. It is written to the
+# data dir (not the git checkout) so the repo stays clean.
 distro_logo=""
 for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
     for n in "$DISTRO_ID" archlinux arch linux; do
@@ -136,20 +309,13 @@ for d in /usr/share/icons /usr/share/pixmaps "$HOME/.local/share/icons"; do
     done
 done
 if [ -n "$distro_logo" ]; then
-    mkdir -p "$ROOT/assets"
-    rm -f "$ROOT"/assets/distro-logo.*
-    cp "$distro_logo" "$ROOT/assets/distro-logo.${distro_logo##*.}"
+    mkdir -p "$DATA/cleamshin"
+    rm -f "$DATA/cleamshin"/distro-logo.*
+    cp "$distro_logo" "$DATA/cleamshin/distro-logo.${distro_logo##*.}"
     ok "Distro logo: $distro_logo"
 else
     warn "No distro logo found for ${DISTRO_ID:-this distro}"
 fi
-
-for cmd in hyprland qs rofi kitty; do
-    have "$cmd" || warn "$cmd is not installed - see the Requirements section in README.md"
-done
-have matugen || warn "matugen is not installed - theme colors will use the built-in palette"
-have waybar || say "Waybar not installed (optional alternative bar)"
-have python3 || warn "python3 is not installed - some color generation will be skipped"
 
 # ------------------------------------------------------------------
 step "Linking configuration"
@@ -171,8 +337,8 @@ link "$CONFIG/cleamshin/wlogout/layout" "$CONFIG/wlogout/layout"
 link "$CONFIG/cleamshin/gtk/gtk-3.0/settings.ini" "$CONFIG/gtk-3.0/settings.ini"
 link "$CONFIG/cleamshin/gtk/gtk-3.0/gtk.css" "$CONFIG/gtk-3.0/gtk.css"
 
-# Waybar (optional backend)
-link "$CONFIG/cleamshin/waybar/config.jsonc" "$CONFIG/waybar/config.jsonc"
+# Waybar (optional backend). config.jsonc is rendered by waybar-set.sh
+# (it embeds the bar position), so only the styles are linked here.
 link "$CONFIG/cleamshin/waybar/style.css" "$CONFIG/waybar/style.css"
 link "$CONFIG/cleamshin/waybar/base.css" "$CONFIG/waybar/base.css"
 
@@ -185,11 +351,12 @@ link "$CONFIG/cleamshin/apps/cleamshin-files.desktop" "$DATA/applications/cleams
 if have xdg-mime; then
     xdg-mime default cleamshin-files.desktop inode/directory || true
 fi
-
-# Optional: start Hyprland from tty1
-if [ "$TTY_AUTOSTART" -eq 1 ]; then
-    link "$CONFIG/cleamshin/fish/cleamshin-tty.fish" "$CONFIG/fish/conf.d/cleamshin-tty.fish"
+if have update-desktop-database; then
+    update-desktop-database "$DATA/applications" >/dev/null 2>&1 || true
 fi
+
+# Fish (PATH snippet, optional tty autostart and login shell)
+setup_fish
 
 # ------------------------------------------------------------------
 step "Device picture"
@@ -255,7 +422,7 @@ else
     fi
 
     if [ -z "$CARGO" ]; then
-        warn "cargo not found - skipping the Rust tools (install rustup, then rerun)"
+        warn "cargo not found - skipping the Rust tools (install rust/rustup, then rerun)"
     elif ! (cd "$ROOT/settings-rs" && "$CARGO" build --release); then
         warn "Rust build failed - the rest is installed, rerun later for the tools"
     else
@@ -266,7 +433,7 @@ else
         done
         case ":$PATH:" in
             *":$HOME/.local/bin:"*) ;;
-            *) warn "~/.local/bin is not in PATH - add it to use the tools" ;;
+            *) warn "~/.local/bin is not in PATH - the fish snippet adds it on the next login" ;;
         esac
     fi
 fi

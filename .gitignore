@@ -5,6 +5,10 @@ settings-rs/target/
 *.qslog
 *.log
 
+# Generated at runtime
+current_wallpaper
+hypr/themes/custom.lua
+
 # Backups
 *.bak
 *.cleamshin-backup.*

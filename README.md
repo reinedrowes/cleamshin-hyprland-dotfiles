@@ -26,8 +26,8 @@ with Hyprland 0.55+.
 
 ```bash
 # core
-sudo pacman -S hyprland quickshell rofi-wayland kitty xdg-utils python3 \
-    ttf-jetbrains-mono-nerd noto-fonts
+sudo pacman -S hyprland quickshell rofi-wayland kitty xdg-utils python \
+    ttf-jetbrains-mono-nerd noto-fonts fish xdg-desktop-portal-hyprland
 
 # colors / wallpaper / bar (AUR packages - use yay/paru)
 yay -S matugen awww                               # or swww/hyprpaper from pacman
@@ -36,10 +36,11 @@ yay -S matugen awww                               # or swww/hyprpaper from pacma
 sudo pacman -S waybar wlogout hyprlock hypridle \
     grim slurp wl-clipboard cliphist brightnessctl \
     networkmanager bluez bluez-utils polkit-gnome \
-    playerctl curl fish
-```
+    playerctl curl fastfetch
 
-For the Rust tools: `rustup` (or `rustc` + `cargo`).
+# Rust tools
+sudo pacman -S rust                               # or: rustup
+```
 
 `matugen` and `awww` are AUR packages, so install an AUR helper first
 (`sudo pacman -S --needed base-devel git && yay` or `paru`).
@@ -49,21 +50,26 @@ For the Rust tools: `rustup` (or `rustc` + `cargo`).
 ```bash
 git clone https://github.com/reinedrowes/cleamshin-hyprland-dotfiles.git ~/cleamshin
 cd ~/cleamshin
-./install.sh
+./install.sh                 # link everything and build the Rust tools
+# or: ./install.sh --install-deps   # also install packages, Rust and services
 ```
 
 Options:
 
 | Flag | Meaning |
 | ---- | ------- |
+| `--install-deps` | Install missing packages (pacman + AUR + Rust) and enable NetworkManager/Bluetooth |
+| `--fish-shell` | Set fish as the login shell |
+| `--tty-autostart` | Start Hyprland when logging in on tty1 (implies `--fish-shell`) |
 | `--no-reload` | Do not reload Hyprland while installing |
 | `--no-rust` | Skip building the Rust tools |
-| `--tty-autostart` | Start Hyprland when logging in on tty1 |
 
 The installer links everything into `~/.config` (backing up existing files
 with a `.cleamshin-backup.<timestamp>` suffix), builds the Rust tools into
 `~/.local/bin`, registers the file manager as the default for directories,
-and regenerates the theme colors.
+configures fish (`~/.config/fish/conf.d/cleamshin-env.fish`), and
+regenerates the theme colors. `--install-deps` needs an Arch-based system
+with `sudo` (and an AUR helper such as `yay`/`paru` for `matugen`/`awww`).
 
 Log out and back in (or run `hyprctl reload`) afterwards.
 
@@ -79,7 +85,7 @@ Log out and back in (or run `hyprctl reload`) afterwards.
 | `kitty/kitty.conf` | `~/.config/kitty/kitty.conf` |
 | `wlogout/layout` | `~/.config/wlogout/layout` |
 | `gtk/gtk-3.0/*` | `~/.config/gtk-3.0/*` |
-| `waybar/*` | `~/.config/waybar/*` |
+| `waybar/` | `~/.config/waybar/` (styles linked, `config.jsonc` generated) |
 | `fastfetch/config.jsonc` | `~/.config/fastfetch/config.jsonc` |
 | `apps/cleamshin-files.desktop` | `~/.local/share/applications/` |
 
@@ -103,7 +109,7 @@ Log out and back in (or run `hyprctl reload`) afterwards.
 | `Super+Q` | Close window |
 | `Super+F` | Fullscreen |
 | `Super+Shift+Space` | Toggle floating |
-| `Super+arrows` / `HJL` | Focus |
+| `Super+arrows` / `HJ` | Focus |
 | `Super+Shift+arrows` | Move window |
 | `Super+Ctrl+arrows` | Resize window |
 | `Super+1..0` | Workspaces |
